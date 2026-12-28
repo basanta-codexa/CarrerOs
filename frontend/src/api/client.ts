@@ -1,9 +1,13 @@
 import type {
   Application,
   CandidateProfile,
+  JobSourceOut,
   MatchResult,
   ResumeSummary,
   ResumeUploadResponse,
+  SeedResponse,
+  SmartSearchRequest,
+  SmartSearchResponse,
   StoredJob,
   TailorResponse,
 } from './types'
@@ -111,6 +115,21 @@ export const api = {
     return request<ResumeUploadResponse>('/api/v1/resumes/upload', {
       method: 'POST',
       body: form,
+    })
+  },
+  runSmartSearch(payload: SmartSearchRequest): Promise<SmartSearchResponse> {
+    return request<SmartSearchResponse>('/api/v1/jobs/smart-search', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+  listSources(): Promise<JobSourceOut[]> {
+    return request<JobSourceOut[]>('/api/v1/job-sources')
+  },
+  seedSources(segment: string): Promise<SeedResponse> {
+    return request<SeedResponse>('/api/v1/job-sources/seed', {
+      method: 'POST',
+      body: JSON.stringify({ segment }),
     })
   },
 }

@@ -5,6 +5,7 @@ import JobDetailPage from './pages/JobDetailPage'
 import ApplicationsPage from './pages/ApplicationsPage'
 import ApplicationDetailPage from './pages/ApplicationDetailPage'
 import ProfilePage from './pages/ProfilePage'
+import SearchPage from './pages/SearchPage'
 
 function Layout() {
   return (
@@ -25,6 +26,9 @@ function Layout() {
           </NavLink>
           <NavLink className="nav-link" to="/profile">
             Profile
+          </NavLink>
+          <NavLink className="nav-link" to="/search">
+            Search
           </NavLink>
         </nav>
         <div className="sidebar-footer">Human-supervised job search</div>
@@ -62,6 +66,7 @@ export default function App() {
           element={<ApplicationDetailPage />}
         />
         <Route path="profile" element={<ProfilePage />} />
+        <Route path="search" element={<SearchPage />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

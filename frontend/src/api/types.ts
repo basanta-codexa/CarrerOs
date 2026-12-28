@@ -256,3 +256,69 @@ export interface ResumeUploadResponse {
   profile_version: number
   profile: CandidateProfile
 }
+
+export interface SmartSearchRequest {
+  titles?: string[] | null
+  locations?: string[]
+  remote_only?: boolean
+  limit?: number
+  segments?: string[] | null
+  seed_sources?: boolean
+}
+
+export interface SeedOutcome {
+  name: string
+  source_type: string
+  status: string
+  sample_title: string | null
+  error: string | null
+}
+
+export interface SmartSourceStats {
+  source_name: string
+  segment: string | null
+  fetched: number
+  new: number
+  existing: number
+  duplicates_within_run: number
+  error: string | null
+}
+
+export interface SmartSearchResponse {
+  profile_version: number | null
+  query_source: string
+  query_model: string | null
+  query_note: string | null
+  titles: string[]
+  segments: string[]
+  seed_registered: number
+  seed_existing: number
+  seed_unverified: number
+  unverified_sources: SeedOutcome[]
+  fetched: number
+  new: number
+  existing: number
+  errors: number
+  per_source: SmartSourceStats[]
+}
+
+export interface JobSourceOut {
+  id: number
+  name: string
+  source_type: string
+  company_name: string | null
+  segment: Segment | null
+  enabled: boolean
+  terms_note: string | null
+  last_successful_sync_at: string | null
+  last_error: string | null
+  last_discovered_count: number | null
+}
+
+export interface SeedResponse {
+  segment: string
+  registered: number
+  existing: number
+  unverified: number
+  outcomes: SeedOutcome[]
+}
