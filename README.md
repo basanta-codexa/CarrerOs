@@ -124,11 +124,42 @@ search already-registered sources only). The response reports the planned titles
 per-source discovery stats. Segment tags never boost match scores; scores stay
 evidence-based.
 
+### Automated runs (CLI)
+
+The same flow is available without the HTTP server, which makes it easy to run on a
+schedule:
+
+```powershell
+careeros smart-search                       # all segments, Groq-planned titles
+careeros smart-search --segment startup --segment mnc
+careeros smart-search --title "AI Engineer" --remote-only --limit 100
+careeros smart-search --no-seed --json      # machine-readable output for scripts
+```
+
+Run it from the repository root so `.env` (database + Groq settings) is picked up.
+`--json` keeps stdout pure JSON; logs always go to stderr. Exit codes: `0` success,
+`1` unexpected failure, `2` invalid input (for example no confirmed profile yet),
+`3` query planning failed.
+
+Daily at 09:00 with cron (Linux/macOS):
+
+```cron
+0 9 * * * cd /path/to/CareerOS && .venv/bin/careeros smart-search >> storage/smart-search.log 2>&1
+```
+
+Daily at 09:00 with Windows Task Scheduler:
+
+```powershell
+schtasks /create /tn "CareerOS Smart Search" /sc daily /st 09:00 `
+  /tr "\"C:\path\to\CareerOS\.venv\Scripts\careeros.exe\" smart-search"
+```
+
 ## Layout
 
 ```text
 backend/app/
   api/          HTTP routes and dependencies
+  cli.py        `careeros` command-line interface (scheduled smart-search runs)
   database/     SQLAlchemy models, session, repositories
   domain/       Pydantic domain models and pure logic
   ingestion/    Resume text extraction, section splitting, parsing

@@ -20,6 +20,9 @@ dependencies = [
     "uvicorn",
 ]
 
+[project.scripts]
+careeros = "app.cli:main"
+
 [project.optional-dependencies]
 postgres = [
     "psycopg[binary]",
