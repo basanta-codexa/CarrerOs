@@ -14,6 +14,9 @@ class Settings(BaseSettings):
     # repr=False keeps credentials out of logs and tracebacks.
     database_url: str = Field(default=_DEFAULT_DATABASE_URL, repr=False)
     storage_path: str = "./storage/files"
+    # Directory of the built frontend; when it exists the app serves it at /.
+    # None auto-detects <repo>/frontend/dist (see app.main).
+    frontend_dist_path: str | None = None
 
     # When the discrete Postgres settings are present they take precedence
     # over DATABASE_URL and are composed into a single SQLAlchemy URL.

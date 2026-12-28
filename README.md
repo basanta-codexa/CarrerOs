@@ -170,6 +170,20 @@ The UI runs at `http://127.0.0.1:5173`. Other commands: `npm run build`
 (type-check + production build), `npm run preview`, `npm run lint`. Set
 `VITE_API_BASE_URL` to point the built app at a differently hosted API.
 
+For production, build once and let the backend serve everything from one
+process — the API at `/api/v1` and the UI at `/`:
+
+```powershell
+cd frontend
+npm run build
+cd ..
+uvicorn app.main:create_app --factory --app-dir backend --port 8000
+```
+
+Then open `http://127.0.0.1:8000`. Serving is automatic when
+`frontend/dist` exists (override with `FRONTEND_DIST_PATH`); rebuild the
+frontend after UI changes to pick them up.
+
 ## Layout
 
 ```text
