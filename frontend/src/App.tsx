@@ -1,6 +1,7 @@
 import { Link, NavLink, Outlet, Route, Routes } from 'react-router-dom'
 
 import JobsPage from './pages/JobsPage'
+import JobDetailPage from './pages/JobDetailPage'
 
 function Layout() {
   return (
@@ -26,25 +27,6 @@ function Layout() {
   )
 }
 
-function JobDetailPlaceholder() {
-  return (
-    <div className="page">
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">Job detail</h1>
-          <p className="page-subtitle">
-            Match score, eligibility, and evidence will appear here.
-          </p>
-        </div>
-      </div>
-      <div className="card empty-state">
-        <h2>Detail view coming next</h2>
-        <p>This placeholder is replaced by the real job detail in the following step.</p>
-      </div>
-    </div>
-  )
-}
-
 function NotFound() {
   return (
     <div className="page">
@@ -64,7 +46,7 @@ export default function App() {
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<JobsPage />} />
-        <Route path="jobs/:jobId" element={<JobDetailPlaceholder />} />
+        <Route path="jobs/:jobId" element={<JobDetailPage />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

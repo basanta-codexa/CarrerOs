@@ -1,6 +1,7 @@
 import type {
   EmploymentType,
   Segment,
+  Seniority,
   StoredJob,
   WorkMode,
 } from '../api/types'
@@ -34,6 +35,19 @@ export function segmentLabel(segment: Segment | null): string {
 
 export function workModeLabel(mode: WorkMode): string {
   return WORK_MODE_LABELS[mode]
+}
+
+export const SENIORITY_LABELS: Record<Seniority, string> = {
+  entry_level: 'Entry level',
+  junior: 'Junior',
+  mid: 'Mid-level',
+  senior: 'Senior',
+  lead: 'Lead',
+  unknown: 'Unknown',
+}
+
+export function seniorityLabel(level: Seniority): string {
+  return SENIORITY_LABELS[level]
 }
 
 export function employmentTypeLabel(type: EmploymentType): string {

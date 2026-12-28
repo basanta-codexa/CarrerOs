@@ -87,3 +87,49 @@ export interface MatchResult {
   explanation: string
   scoring_version: string
 }
+
+export interface FactualityIssue {
+  code: string
+  text: string
+  message: string
+}
+
+export interface FactualityReport {
+  ok: boolean
+  checked: number
+  issues: FactualityIssue[]
+}
+
+export interface ApprovedBullet {
+  text: string
+  kind: string
+  source_label: string
+  requirement: string | null
+  skills: string[]
+}
+
+export interface TailoringResult {
+  canonical_url: string
+  company: string
+  title: string
+  skills_line: string[]
+  bullets: ApprovedBullet[]
+  matched_requirements: string[]
+  pending_confirmation: string[]
+  gaps: string[]
+  warnings: string[]
+  required_coverage: number
+  factuality: FactualityReport
+}
+
+export interface RenderedResume {
+  company: string
+  title: string
+  job_url: string
+  markdown: string
+}
+
+export interface TailorResponse {
+  tailoring: TailoringResult
+  resume: RenderedResume
+}

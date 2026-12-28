@@ -1,4 +1,4 @@
-import type { MatchResult, StoredJob } from './types'
+import type { MatchResult, StoredJob, TailorResponse } from './types'
 
 export class ApiError extends Error {
   readonly status: number
@@ -55,5 +55,8 @@ export const api = {
   },
   matchJob(id: number): Promise<MatchResult> {
     return request<MatchResult>(`/api/v1/jobs/${id}/match`, { method: 'POST' })
+  },
+  tailorJob(id: number): Promise<TailorResponse> {
+    return request<TailorResponse>(`/api/v1/jobs/${id}/tailor`, { method: 'POST' })
   },
 }
