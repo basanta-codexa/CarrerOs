@@ -1,4 +1,5 @@
 import type {
+  ApplicationStatus,
   EmploymentType,
   Segment,
   Seniority,
@@ -52,6 +53,18 @@ export function seniorityLabel(level: Seniority): string {
 
 export function employmentTypeLabel(type: EmploymentType): string {
   return EMPLOYMENT_TYPE_LABELS[type]
+}
+
+export const APPLICATION_STATUS_LABELS: Record<ApplicationStatus, string> = {
+  ready_for_review: 'Ready for review',
+  approved: 'Approved',
+  rejected: 'Rejected',
+  submitted: 'Submitted',
+  withdrawn: 'Withdrawn',
+}
+
+export function applicationStatusLabel(status: ApplicationStatus): string {
+  return APPLICATION_STATUS_LABELS[status]
 }
 
 export function locationLabel(job: StoredJob): string {

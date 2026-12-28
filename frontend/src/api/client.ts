@@ -1,4 +1,9 @@
-import type { MatchResult, StoredJob, TailorResponse } from './types'
+import type {
+  Application,
+  MatchResult,
+  StoredJob,
+  TailorResponse,
+} from './types'
 
 export class ApiError extends Error {
   readonly status: number
@@ -58,5 +63,30 @@ export const api = {
   },
   tailorJob(id: number): Promise<TailorResponse> {
     return request<TailorResponse>(`/api/v1/jobs/${id}/tailor`, { method: 'POST' })
+  },
+  listApplications(status?: string): Promise<Application[]> {
+    const query = status ? `?status=${encodeURIComponent(status)}` : ''
+    return request<Application[]>(`/api/v1/applications${query}`)
+  },
+  getApplication(id: number): Promise<Application> {
+    return request<Application>(`/api/v1/applications/${id}`)
+  },
+  prepareApplication(jobId: number): Promise<Application> {
+    return request<Application>('/api/v1/applications', {
+      method: 'POST',
+      body: JSON.stringify({ job_id: jobId }),
+    })
+  },
+  approveApplication(id: number, note?: string): Promise<Application> {
+    return request<Application>(`/api/v1/applications/${id}/approve`, {
+      method: 'POST',
+      body: JSON.stringify(note ? { note } : {}),
+    })
+  },
+  rejectApplication(id: number, reason?: string): Promise<Application> {
+    return request<Application>(`/api/v1/applications/${id}/reject`, {
+      method: 'POST',
+      body: JSON.stringify(reason ? { reason } : {}),
+    })
   },
 }

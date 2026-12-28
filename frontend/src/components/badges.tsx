@@ -1,5 +1,14 @@
-import type { Segment, WorkMode } from '../api/types'
-import { segmentLabel, workModeLabel } from '../lib/format'
+import type {
+  ApplicationStatus,
+  EligibilityStatus,
+  Segment,
+  WorkMode,
+} from '../api/types'
+import {
+  applicationStatusLabel,
+  segmentLabel,
+  workModeLabel,
+} from '../lib/format'
 
 export function SegmentBadge({ segment }: { segment: Segment | null }) {
   if (!segment) return <span className="text-tertiary">—</span>
@@ -21,4 +30,42 @@ export function WorkModeBadge({ mode }: { mode: WorkMode }) {
         ? ' badge--warning'
         : ''
   return <span className={`badge${modifier}`}>{workModeLabel(mode)}</span>
+}
+
+const ELIGIBILITY_UI: Record<string, { label: string; badgeClass: string }> = {
+  eligible: { label: 'Eligible', badgeClass: ' badge--success' },
+  needs_review: { label: 'Needs review', badgeClass: ' badge--warning' },
+  ineligible: { label: 'Not eligible', badgeClass: ' badge--danger' },
+}
+
+export function EligibilityBadge({
+  status,
+}: {
+  status: EligibilityStatus | string
+}) {
+  const ui = ELIGIBILITY_UI[status] ?? {
+    label: status.replace(/_/g, ' '),
+    badgeClass: '',
+  }
+  return <span className={`badge${ui.badgeClass}`}>{ui.label}</span>
+}
+
+const APPLICATION_STATUS_CLASSES: Record<ApplicationStatus, string> = {
+  ready_for_review: ' badge--warning',
+  approved: ' badge--success',
+  rejected: ' badge--danger',
+  submitted: ' badge--info',
+  withdrawn: '',
+}
+
+export function ApplicationStatusBadge({
+  status,
+}: {
+  status: ApplicationStatus
+}) {
+  return (
+    <span className={`badge${APPLICATION_STATUS_CLASSES[status]}`}>
+      {applicationStatusLabel(status)}
+    </span>
+  )
 }

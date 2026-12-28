@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 
 import { api, ApiError } from '../api/client'
 import type { MatchResult, StoredJob, TailorResponse } from '../api/types'
-import { SegmentBadge, WorkModeBadge } from '../components/badges'
+import { EligibilityBadge, SegmentBadge, WorkModeBadge } from '../components/badges'
 import {
   employmentTypeLabel,
   formatDateTime,
@@ -31,12 +31,6 @@ function scoreBand(score: number): 'good' | 'ok' | 'low' {
   if (score >= 45) return 'ok'
   return 'low'
 }
-
-const ELIGIBILITY_UI = {
-  eligible: { label: 'Eligible', badgeClass: ' badge--success' },
-  needs_review: { label: 'Needs review', badgeClass: ' badge--warning' },
-  ineligible: { label: 'Not eligible', badgeClass: ' badge--danger' },
-} as const
 
 function MatchPanel({ job }: { job: StoredJob }) {
   const [runKey, setRunKey] = useState(0)
@@ -114,11 +108,7 @@ function MatchPanel({ job }: { job: StoredJob }) {
               {result.overall_score}
             </span>
             <span className="score-unit">/ 100</span>
-            <span
-              className={`badge${ELIGIBILITY_UI[result.eligibility.status].badgeClass}`}
-            >
-              {ELIGIBILITY_UI[result.eligibility.status].label}
-            </span>
+            <EligibilityBadge status={result.eligibility.status} />
           </div>
 
           {result.eligibility.issues.length > 0 && (
@@ -405,6 +395,7 @@ function TailorPanel({ job }: { job: StoredJob }) {
 }
 
 export default function JobDetailPage() {
+  const navigate = useNavigate()
   const { jobId: jobIdParam } = useParams()
   const jobId = Number(jobIdParam)
   const validId = Number.isInteger(jobId) && jobId > 0
@@ -468,6 +459,26 @@ export default function JobDetailPage() {
   const jobError = current?.error ?? null
   const notFound = !validId || (current?.notFound ?? false)
   const loading = validId && job === null && jobError === null && !notFound
+
+  const [prepareBusy, setPrepareBusy] = useState(false)
+  const [prepareError, setPrepareError] = useState<string | null>(null)
+
+  async function prepareApplication() {
+    if (!job) return
+    setPrepareBusy(true)
+    setPrepareError(null)
+    try {
+      const application = await api.prepareApplication(job.id)
+      navigate(`/applications/${application.id}`)
+    } catch (err) {
+      setPrepareError(
+        err instanceof ApiError
+          ? err.message
+          : 'Could not prepare this application.',
+      )
+      setPrepareBusy(false)
+    }
+  }
 
   if (notFound) {
     return (
@@ -545,6 +556,14 @@ export default function JobDetailPage() {
           <span className="badge badge--warning">Possibly closed</span>
         )}
         <span className="spacer" />
+        <button
+          type="button"
+          className="btn"
+          disabled={prepareBusy}
+          onClick={prepareApplication}
+        >
+          {prepareBusy ? 'Preparing…' : 'Prepare application'}
+        </button>
         <a
           className="btn btn--primary"
           href={job.canonical_url}
@@ -554,6 +573,11 @@ export default function JobDetailPage() {
           View original posting
         </a>
       </div>
+      {prepareError && (
+        <div className="alert alert--error" role="alert" style={{ marginBottom: 20 }}>
+          {prepareError}
+        </div>
+      )}
 
       <div className="detail-grid">
         <div className="detail-main">

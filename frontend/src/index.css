@@ -921,6 +921,67 @@ details summary {
   }
 }
 
+.alert--success {
+  border-color: #bbf7d0;
+  background: var(--success-bg);
+  color: #14532d;
+}
+
+.confirm-panel {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-hover);
+}
+
+.confirm-panel label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.textarea-input {
+  width: 100%;
+  min-height: 72px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font-size: 0.8125rem;
+  resize: vertical;
+}
+
+.textarea-input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-color: var(--accent);
+}
+
+.confirm-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.decision-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.decision-actions .btn {
+  flex: 1;
+}
+
+.hash-value {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  word-break: break-all;
+}
+
 /* ---------- Responsive ---------- */
 
 @media (max-width: 860px) {

@@ -133,3 +133,40 @@ export interface TailorResponse {
   tailoring: TailoringResult
   resume: RenderedResume
 }
+
+export type ApplicationStatus =
+  | 'ready_for_review'
+  | 'approved'
+  | 'rejected'
+  | 'submitted'
+  | 'withdrawn'
+
+export interface Application {
+  id: number
+  job_id: number
+  profile_version: number
+  company: string
+  title: string
+  canonical_url: string
+  status: ApplicationStatus
+  overall_score: number
+  eligibility_status: string
+  scoring_version: string
+  required_coverage: number
+  bullets: ApprovedBullet[]
+  matched_requirements: string[]
+  pending_confirmation: string[]
+  gaps: string[]
+  warnings: string[]
+  factuality_ok: boolean
+  resume_markdown: string
+  resume_sha256: string
+  created_at: string
+  updated_at: string
+  approved_at: string | null
+  approved_resume_sha256: string | null
+  approval_note: string | null
+  rejected_at: string | null
+  rejection_reason: string | null
+  submitted_at: string | null
+}

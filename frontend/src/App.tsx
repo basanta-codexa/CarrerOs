@@ -2,6 +2,8 @@ import { Link, NavLink, Outlet, Route, Routes } from 'react-router-dom'
 
 import JobsPage from './pages/JobsPage'
 import JobDetailPage from './pages/JobDetailPage'
+import ApplicationsPage from './pages/ApplicationsPage'
+import ApplicationDetailPage from './pages/ApplicationDetailPage'
 
 function Layout() {
   return (
@@ -16,6 +18,9 @@ function Layout() {
         <nav className="nav" aria-label="Primary">
           <NavLink className="nav-link" to="/" end>
             Jobs
+          </NavLink>
+          <NavLink className="nav-link" to="/applications">
+            Applications
           </NavLink>
         </nav>
         <div className="sidebar-footer">Human-supervised job search</div>
@@ -47,6 +52,11 @@ export default function App() {
       <Route element={<Layout />}>
         <Route index element={<JobsPage />} />
         <Route path="jobs/:jobId" element={<JobDetailPage />} />
+        <Route path="applications" element={<ApplicationsPage />} />
+        <Route
+          path="applications/:applicationId"
+          element={<ApplicationDetailPage />}
+        />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
