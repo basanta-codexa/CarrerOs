@@ -4,6 +4,7 @@ import type {
   Segment,
   Seniority,
   StoredJob,
+  VerificationStatus,
   WorkMode,
 } from '../api/types'
 
@@ -109,4 +110,31 @@ export function formatDateTime(iso: string | null): string {
     month: 'short',
     day: 'numeric',
   })
+}
+
+export function formatDateRange(
+  start: string | null,
+  end: string | null,
+): string | null {
+  const fmt = (iso: string) =>
+    new Date(iso).toLocaleDateString(undefined, {
+      month: 'short',
+      year: 'numeric',
+    })
+  if (start && end) return `${fmt(start)} – ${fmt(end)}`
+  if (start) return `From ${fmt(start)}`
+  if (end) return `Until ${fmt(end)}`
+  return null
+}
+
+const VERIFICATION_LABELS: Record<VerificationStatus, string> = {
+  extracted_unreviewed: 'Unreviewed',
+  candidate_confirmed: 'Confirmed',
+  candidate_corrected: 'Corrected',
+  source_verified: 'Source-verified',
+  rejected: 'Rejected',
+}
+
+export function verificationStatusLabel(status: VerificationStatus): string {
+  return VERIFICATION_LABELS[status]
 }

@@ -1,6 +1,9 @@
 import type {
   Application,
+  CandidateProfile,
   MatchResult,
+  ResumeSummary,
+  ResumeUploadResponse,
   StoredJob,
   TailorResponse,
 } from './types'
@@ -20,10 +23,11 @@ const BASE_URL: string = import.meta.env.VITE_API_BASE_URL ?? ''
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response
   try {
-    response = await fetch(`${BASE_URL}${path}`, {
-      ...init,
-      headers: { 'Content-Type': 'application/json', ...init?.headers },
-    })
+    const headers =
+      init?.body instanceof FormData
+        ? init.headers
+        : { 'Content-Type': 'application/json', ...init?.headers }
+    response = await fetch(`${BASE_URL}${path}`, { ...init, headers })
   } catch {
     throw new ApiError(
       0,
@@ -87,6 +91,26 @@ export const api = {
     return request<Application>(`/api/v1/applications/${id}/reject`, {
       method: 'POST',
       body: JSON.stringify(reason ? { reason } : {}),
+    })
+  },
+  getProfile(): Promise<CandidateProfile> {
+    return request<CandidateProfile>('/api/v1/profile')
+  },
+  confirmProfile(): Promise<CandidateProfile> {
+    return request<CandidateProfile>('/api/v1/profile/confirm', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    })
+  },
+  listResumes(): Promise<ResumeSummary[]> {
+    return request<ResumeSummary[]>('/api/v1/resumes')
+  },
+  uploadResume(file: File): Promise<ResumeUploadResponse> {
+    const form = new FormData()
+    form.append('file', file)
+    return request<ResumeUploadResponse>('/api/v1/resumes/upload', {
+      method: 'POST',
+      body: form,
     })
   },
 }

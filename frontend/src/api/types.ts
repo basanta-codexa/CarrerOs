@@ -170,3 +170,89 @@ export interface Application {
   rejection_reason: string | null
   submitted_at: string | null
 }
+
+export type VerificationStatus =
+  | 'extracted_unreviewed'
+  | 'candidate_confirmed'
+  | 'candidate_corrected'
+  | 'source_verified'
+  | 'rejected'
+
+export interface Skill {
+  canonical_name: string
+  category: string | null
+  proficiency: string | null
+  verification_status: VerificationStatus
+}
+
+export interface Project {
+  name: string
+  description: string
+  contribution: string | null
+  technologies: string[]
+  results: string | null
+  repository_url: string | null
+  start_date: string | null
+  end_date: string | null
+  verification_status: VerificationStatus
+}
+
+export interface Education {
+  institution: string
+  degree: string
+  field_of_study: string | null
+  graduation_status: string | null
+  grade: string | null
+  start_date: string | null
+  end_date: string | null
+  verification_status: VerificationStatus
+}
+
+export interface Experience {
+  organization: string
+  role: string
+  employment_type: string | null
+  description: string
+  start_date: string | null
+  end_date: string | null
+  verification_status: VerificationStatus
+}
+
+export interface EvidenceRecord {
+  claim: string
+  claim_type: string
+  source_type: string
+  source_id: string | null
+  verification_status: VerificationStatus
+  confidence: number
+}
+
+export interface CandidateProfile {
+  full_name: string
+  email: string | null
+  phone: string | null
+  location: string | null
+  summary: string | null
+  experience_level: string | null
+  professional_links: string[]
+  skills: Skill[]
+  projects: Project[]
+  education: Education[]
+  experiences: Experience[]
+  evidence_records: EvidenceRecord[]
+  profile_version: number
+}
+
+export interface ResumeSummary {
+  id: number
+  file_type: string
+  file_hash: string
+  is_original: boolean
+  created_at: string
+}
+
+export interface ResumeUploadResponse {
+  resume_id: number
+  profile_version: number
+  profile: CandidateProfile
+}

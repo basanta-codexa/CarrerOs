@@ -2,11 +2,13 @@ import type {
   ApplicationStatus,
   EligibilityStatus,
   Segment,
+  VerificationStatus,
   WorkMode,
 } from '../api/types'
 import {
   applicationStatusLabel,
   segmentLabel,
+  verificationStatusLabel,
   workModeLabel,
 } from '../lib/format'
 
@@ -66,6 +68,26 @@ export function ApplicationStatusBadge({
   return (
     <span className={`badge${APPLICATION_STATUS_CLASSES[status]}`}>
       {applicationStatusLabel(status)}
+    </span>
+  )
+}
+
+const VERIFICATION_UI: Record<VerificationStatus, string> = {
+  extracted_unreviewed: ' badge--warning',
+  candidate_confirmed: ' badge--success',
+  candidate_corrected: ' badge--info',
+  source_verified: ' badge--success',
+  rejected: ' badge--danger',
+}
+
+export function VerificationBadge({
+  status,
+}: {
+  status: VerificationStatus
+}) {
+  return (
+    <span className={`badge${VERIFICATION_UI[status]}`}>
+      {verificationStatusLabel(status)}
     </span>
   )
 }
