@@ -6,3 +6,5 @@ __pycache__/
 .env
 storage/
 /CareerOS_Master_Architecture.md
+# Personal documents (e.g. resumes) must never be committed.
+/*.pdf
