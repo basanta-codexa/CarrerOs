@@ -6,6 +6,7 @@ of whichever requested titles the caller supplied.
 """
 
 import json
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
@@ -44,7 +45,7 @@ and service-based companies.
 Return ONLY a JSON object shaped like {"titles": ["...", "..."]}.
 
 Rules:
-- Each title must be a short keyword phrase (1-4 words) that can appear \
+- Each title must be a short keyword phrase (2-4 words) that can appear \
 verbatim inside real job titles, because matching is a case-insensitive \
 substring check against job titles.
 - Do not add seniority prefixes or suffixes (senior, staff, lead, principal, \
@@ -55,6 +56,11 @@ family, for example "AI Engineer", "Machine Learning Engineer", \
 candidate profile or requested titles.
 - Pick role families supported by the candidate's actual skills, projects, \
 and experience. Do not add generic tech roles unrelated to the profile.
+- Prefer specific titles that name the candidate's specialty (for example \
+"AI Engineer", "Data Engineer", "Backend Engineer"). Avoid bare generic \
+titles such as "Software Engineer", "Engineer", "Developer", or "Programmer" \
+unless the profile shows no specialty at all, because bare titles match \
+almost every listing and flood the results with noise.
 - If the candidate is early-career, fresher, or entry-level, include \
 entry-level-friendly variants likely to appear in real titles: for example \
 role families above, plus "Intern", "New Grad", "Associate", "Graduate", \
@@ -166,7 +172,56 @@ def _clean_generated_titles(data: Any, *, max_titles: int) -> tuple[str, ...]:
             break
     if not titles:
         raise ValueError("Groq returned no usable job titles")
-    return tuple(titles)
+    return _drop_broad_titles(titles)
+
+
+_GENERIC_TOKENS = frozenset(
+    {
+        "software",
+        "engineer",
+        "engineers",
+        "developer",
+        "developers",
+        "programmer",
+        "programmers",
+        "coder",
+        "coding",
+    }
+)
+_GENERIC_HEADS = frozenset(
+    {
+        "engineer",
+        "engineers",
+        "developer",
+        "developers",
+        "programmer",
+        "programmers",
+        "coder",
+    }
+)
+
+
+def _is_broad_title(title: str) -> bool:
+    tokens = re.findall(r"[a-z0-9][a-z0-9+#.]*", title.lower())
+    if len(tokens) == 1:
+        return True
+    return (
+        bool(tokens)
+        and all(token in _GENERIC_TOKENS for token in tokens)
+        and any(token in _GENERIC_HEADS for token in tokens)
+    )
+
+
+def _drop_broad_titles(titles: list[str]) -> tuple[str, ...]:
+    """Drop generated titles so broad they match almost every listing.
+
+    Matching is a substring check, so "Software Engineer" or a bare
+    single word like "Intern" retrieves huge volumes of irrelevant roles.
+    Requested hints are never filtered (they bypass this function), and if
+    every generated title is broad the originals are kept.
+    """
+    kept = [title for title in titles if not _is_broad_title(title)]
+    return tuple(kept if kept else titles)
 
 
 def _merge_titles(

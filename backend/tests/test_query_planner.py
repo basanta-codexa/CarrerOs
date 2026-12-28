@@ -204,3 +204,72 @@ def test_missing_profile_with_hints_falls_back_without_calling_ai() -> None:
 def test_missing_profile_without_hints_raises() -> None:
     with pytest.raises(QueryPlanningError):
         plan_search_titles(None, settings=_settings(), client=FakeGroq({}))
+
+
+def test_broad_generic_titles_dropped_from_generated_plan() -> None:
+    groq = FakeGroq(
+        {
+            "titles": [
+                "Software Engineer",
+                "AI Engineer",
+                "Engineer",
+                "Machine Learning Engineer",
+                "Intern",
+                "Backend Engineer",
+            ]
+        }
+    )
+
+    plan = plan_search_titles(_profile(), settings=_settings(), client=groq)
+
+    assert plan.source == "groq"
+    assert plan.titles == (
+        "AI Engineer",
+        "Machine Learning Engineer",
+        "Backend Engineer",
+    )
+    assert "generic" in groq.calls[0][0].lower()
+
+
+def test_generic_requested_hint_is_preserved() -> None:
+    groq = FakeGroq({"titles": ["AI Engineer"]})
+
+    plan = plan_search_titles(
+        _profile(),
+        settings=_settings(),
+        requested_titles=["Software Engineer"],
+        client=groq,
+    )
+
+    assert plan.titles == ("Software Engineer", "AI Engineer")
+
+
+def test_all_broad_generated_titles_are_kept() -> None:
+    groq = FakeGroq({"titles": ["Software Engineer", "Developer"]})
+
+    plan = plan_search_titles(_profile(), settings=_settings(), client=groq)
+
+    assert plan.source == "groq"
+    assert plan.titles == ("Software Engineer", "Developer")
+
+
+def test_specialty_titles_are_not_broad() -> None:
+    groq = FakeGroq(
+        {
+            "titles": [
+                "Software Engineer Intern",
+                "Full Stack Engineer",
+                "Data Engineer",
+                "AI/ML Engineer",
+            ]
+        }
+    )
+
+    plan = plan_search_titles(_profile(), settings=_settings(), client=groq)
+
+    assert plan.titles == (
+        "Software Engineer Intern",
+        "Full Stack Engineer",
+        "Data Engineer",
+        "AI/ML Engineer",
+    )
