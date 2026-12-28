@@ -1,5 +1,7 @@
 import { Link, NavLink, Outlet, Route, Routes } from 'react-router-dom'
 
+import JobsPage from './pages/JobsPage'
+
 function Layout() {
   return (
     <div className="app-shell">
@@ -19,28 +21,6 @@ function Layout() {
       </aside>
       <div className="main">
         <Outlet />
-      </div>
-    </div>
-  )
-}
-
-function JobsPlaceholder() {
-  return (
-    <div className="page">
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">Jobs</h1>
-          <p className="page-subtitle">
-            Roles discovered across startup, MNC, and service-based company boards.
-          </p>
-        </div>
-      </div>
-      <div className="card empty-state">
-        <h2>Job browser coming next</h2>
-        <p>
-          The app shell and design system are in place. The searchable jobs table
-          lands in the next step.
-        </p>
       </div>
     </div>
   )
@@ -83,7 +63,7 @@ export default function App() {
   return (
     <Routes>
       <Route element={<Layout />}>
-        <Route index element={<JobsPlaceholder />} />
+        <Route index element={<JobsPage />} />
         <Route path="jobs/:jobId" element={<JobDetailPlaceholder />} />
         <Route path="*" element={<NotFound />} />
       </Route>
