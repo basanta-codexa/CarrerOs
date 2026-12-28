@@ -45,8 +45,30 @@ def candidate_level(profile: CandidateProfile) -> Seniority:
     if any(marker in raw for marker in _SENIOR_MARKERS):
         return Seniority.SENIOR
     if profile.experiences:
+        years = candidate_years_experience(profile)
+        if years is not None and years < 1.0:
+            return Seniority.ENTRY_LEVEL
         return Seniority.MID
     return Seniority.UNKNOWN
+
+
+def candidate_years_experience(profile: CandidateProfile) -> float | None:
+    """Total years across dated experience entries, or None if undated.
+
+    Only entries with both dates count; overlapping ranges are summed as
+    stated (a heuristic the +2 year tolerance in the years check absorbs).
+    """
+    total_days = 0
+    dated = 0
+    for experience in profile.experiences:
+        start = experience.start_date
+        end = experience.end_date
+        if start is not None and end is not None and end >= start:
+            total_days += (end - start).days
+            dated += 1
+    if not dated:
+        return None
+    return total_days / 365.25
 
 
 def evaluate_eligibility(
@@ -65,7 +87,10 @@ def evaluate_eligibility(
             )
         )
 
-    issues.extend(_seniority_issues(profile, listing, extracted))
+    seniority_issues = _seniority_issues(profile, listing, extracted)
+    issues.extend(seniority_issues)
+    if not any(issue.blocking for issue in seniority_issues):
+        issues.extend(_experience_years_issues(profile, extracted))
     issues.extend(_location_issues(profile, listing))
     if listing.location.work_authorization_required:
         issues.append(
@@ -116,6 +141,56 @@ def _seniority_issues(
                 message=(
                     "This is a senior-level role and your experience level "
                     "is not set; confirm it fits."
+                ),
+            )
+        ]
+    return []
+
+
+def _experience_years_issues(
+    profile: CandidateProfile,
+    extracted: ExtractedRequirements | None,
+) -> list[EligibilityIssue]:
+    if extracted is None or not extracted.required_years_experience:
+        return []
+    required = extracted.required_years_experience
+    if required < 3:
+        return []
+
+    years = candidate_years_experience(profile)
+    if years is not None:
+        if required > years + 2:
+            return [
+                EligibilityIssue(
+                    code="experience_requirement",
+                    message=(
+                        f"Role requires at least {required} years of experience; "
+                        f"your dated experience totals about {years:.1f} years."
+                    ),
+                    blocking=True,
+                )
+            ]
+        return []
+
+    level = candidate_level(profile)
+    if level == Seniority.ENTRY_LEVEL:
+        return [
+            EligibilityIssue(
+                code="experience_requirement",
+                message=(
+                    f"Role requires at least {required} years of experience; "
+                    "your profile is entry-level."
+                ),
+                blocking=True,
+            )
+        ]
+    if level == Seniority.UNKNOWN:
+        return [
+            EligibilityIssue(
+                code="experience_requirement",
+                message=(
+                    f"Role requires at least {required} years of experience; "
+                    "your experience level is not set, confirm it fits."
                 ),
             )
         ]

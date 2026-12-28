@@ -136,6 +136,7 @@ class JobRequirement(BaseModel):
 class ExtractedRequirements(BaseModel):
     requirements: list[JobRequirement] = Field(default_factory=list)
     seniority: Seniority = Seniority.UNKNOWN
+    required_years_experience: int | None = None
     uncertainties: list[str] = Field(default_factory=list)
 
 
@@ -169,9 +170,11 @@ def extract_requirements(listing: JobListing) -> ExtractedRequirements:
     if description.strip() and not requirements:
         uncertainties.append("no known skills were recognized in the description")
 
+    required_years = _extract_required_years(description)
     return ExtractedRequirements(
         requirements=requirements,
-        seniority=_detect_seniority(listing),
+        seniority=_detect_seniority(listing, required_years),
+        required_years_experience=required_years,
         uncertainties=uncertainties,
     )
 
@@ -285,7 +288,48 @@ def _sentence_containing(spans: list[tuple[int, str]], char_pos: int) -> str:
     return last
 
 
-def _detect_seniority(listing: JobListing) -> Seniority:
+_YEARS_RANGE_RE = re.compile(
+    r"(?<!\d)(\d{1,2})\s*(?:-|–|—|to)\s*(\d{1,2})\s*years?\b", re.IGNORECASE
+)
+_YEARS_PLUS_RE = re.compile(r"(?<!\d)(\d{1,2})\s*\+\s*years?\b", re.IGNORECASE)
+_YEARS_MINIMUM_RE = re.compile(
+    r"\b(?:minimum|min\.?|at least)\s*(?:of\s*)?(\d{1,2})\s*years?\b", re.IGNORECASE
+)
+_YEARS_PLAIN_RE = re.compile(
+    r"(?<!\d)(\d{1,2})\s*years?(?:\s+of)?\s+experience\b", re.IGNORECASE
+)
+_MAX_PLAUSIBLE_YEARS = 30
+
+
+def _extract_required_years(description: str) -> int | None:
+    """Return the stated minimum years of experience, or None if unstated.
+
+    Covers "5+ years", "minimum of 5 years", "2-4 years", and plain
+    "5 years of experience" phrasing. When several thresholds appear the
+    largest minimum wins, because it is the binding requirement. A range
+    starting at 0 ("0-2 years") states no minimum and yields None.
+    """
+    if not description.strip():
+        return None
+    candidates: list[int] = []
+    for match in _YEARS_RANGE_RE.finditer(description):
+        candidates.append(int(match.group(1)))
+    for match in _YEARS_PLUS_RE.finditer(description):
+        candidates.append(int(match.group(1)))
+    for match in _YEARS_MINIMUM_RE.finditer(description):
+        candidates.append(int(match.group(1)))
+    for match in _YEARS_PLAIN_RE.finditer(description):
+        prefix = description[max(0, match.start() - 30) : match.start()]
+        if "combined" in prefix.lower():
+            continue
+        if re.search(r"\d\s*(?:-|–|—|to)\s*$", prefix):
+            continue
+        candidates.append(int(match.group(1)))
+    plausible = [value for value in candidates if 1 <= value <= _MAX_PLAUSIBLE_YEARS]
+    return max(plausible) if plausible else None
+
+
+def _detect_seniority(listing: JobListing, required_years: int | None) -> Seniority:
     """Title first, then only unambiguous description phrases.
 
     Returns ``UNKNOWN`` when neither source is explicit; an unknown level is
@@ -294,6 +338,11 @@ def _detect_seniority(listing: JobListing) -> Seniority:
     for seniority, phrases in _TITLE_SENIORITY_PATTERNS:
         if any(_contains_phrase(listing.title.lower(), phrase) for phrase in phrases):
             return seniority
+    if required_years is not None:
+        if required_years >= 10:
+            return Seniority.LEAD
+        if required_years >= 5:
+            return Seniority.SENIOR
     for seniority, phrases in _DESCRIPTION_SENIORITY_PATTERNS:
         if any(
             _contains_phrase(listing.description.lower(), phrase) for phrase in phrases

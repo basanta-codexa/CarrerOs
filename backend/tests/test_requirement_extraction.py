@@ -135,3 +135,57 @@ def test_unrecognized_description_records_uncertainty() -> None:
 
     assert extracted.requirements == []
     assert any("no known skills" in note for note in extracted.uncertainties)
+
+
+def test_required_years_extracted_from_common_phrasings() -> None:
+    cases = [
+        ("You have 5+ years of production ML experience.", 5),
+        ("Minimum of 3 years of experience required.", 3),
+        ("At least 2 years of experience with Python.", 2),
+        ("We are looking for 4 years of experience in data pipelines.", 4),
+        ("Ideal candidate has 2-4 years of experience.", 2),
+    ]
+    for description, expected in cases:
+        job = _listing().model_copy(
+            update={"title": "Machine Learning Engineer", "description": description}
+        )
+        assert extract_requirements(job).required_years_experience == expected
+
+
+def test_required_years_none_when_unstated_or_zero_based() -> None:
+    for description in ("Build models with Python.", "0-2 years of experience."):
+        job = _listing().model_copy(
+            update={"title": "Machine Learning Engineer", "description": description}
+        )
+        assert extract_requirements(job).required_years_experience is None
+
+
+def test_required_years_takes_largest_minimum() -> None:
+    job = _listing().model_copy(
+        update={
+            "title": "Machine Learning Engineer",
+            "description": (
+                "2+ years with Python and 6+ years building production systems."
+            ),
+        }
+    )
+
+    assert extract_requirements(job).required_years_experience == 6
+
+
+def test_numeric_years_upgrade_seniority() -> None:
+    senior = _listing().model_copy(
+        update={
+            "title": "Machine Learning Engineer",
+            "description": "Candidates with 6 years of experience will thrive here.",
+        }
+    )
+    assert extract_requirements(senior).seniority == Seniority.SENIOR
+
+    lead = _listing().model_copy(
+        update={
+            "title": "Machine Learning Engineer",
+            "description": "Candidates with 12 years of experience will thrive here.",
+        }
+    )
+    assert extract_requirements(lead).seniority == Seniority.LEAD
