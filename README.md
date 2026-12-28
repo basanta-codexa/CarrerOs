@@ -154,6 +154,22 @@ schtasks /create /tn "CareerOS Smart Search" /sc daily /st 09:00 `
   /tr "\"C:\path\to\CareerOS\.venv\Scripts\careeros.exe\" smart-search"
 ```
 
+## Frontend
+
+React + Vite + TypeScript app in `frontend/`. It talks to the API through the
+Vite dev proxy (`/api` → `http://127.0.0.1:8000`), so no CORS configuration is
+needed. Start the backend first (see Setup), then:
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+The UI runs at `http://127.0.0.1:5173`. Other commands: `npm run build`
+(type-check + production build), `npm run preview`, `npm run lint`. Set
+`VITE_API_BASE_URL` to point the built app at a differently hosted API.
+
 ## Layout
 
 ```text

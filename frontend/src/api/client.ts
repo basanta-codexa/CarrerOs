@@ -1,0 +1,59 @@
+import type { MatchResult, StoredJob } from './types'
+
+export class ApiError extends Error {
+  readonly status: number
+
+  constructor(status: number, message: string) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
+
+const BASE_URL: string = import.meta.env.VITE_API_BASE_URL ?? ''
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let response: Response
+  try {
+    response = await fetch(`${BASE_URL}${path}`, {
+      ...init,
+      headers: { 'Content-Type': 'application/json', ...init?.headers },
+    })
+  } catch {
+    throw new ApiError(
+      0,
+      'Could not reach the CareerOS API. Start the backend on port 8000 and try again.',
+    )
+  }
+  if (!response.ok) {
+    let detail = `Request failed (${response.status})`
+    try {
+      const body: unknown = await response.json()
+      if (
+        typeof body === 'object' &&
+        body !== null &&
+        'detail' in body &&
+        typeof body.detail === 'string'
+      ) {
+        detail = body.detail
+      }
+    } catch {
+      // Non-JSON error body; keep the status-based message.
+    }
+    throw new ApiError(response.status, detail)
+  }
+  return (await response.json()) as T
+}
+
+export const api = {
+  listJobs(segment?: string): Promise<StoredJob[]> {
+    const query = segment ? `?segment=${encodeURIComponent(segment)}` : ''
+    return request<StoredJob[]>(`/api/v1/jobs${query}`)
+  },
+  getJob(id: number): Promise<StoredJob> {
+    return request<StoredJob>(`/api/v1/jobs/${id}`)
+  },
+  matchJob(id: number): Promise<MatchResult> {
+    return request<MatchResult>(`/api/v1/jobs/${id}/match`, { method: 'POST' })
+  },
+}
