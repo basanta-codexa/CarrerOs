@@ -483,7 +483,7 @@ export default function JobDetailPage() {
   if (notFound) {
     return (
       <div className="page">
-        <Link className="back-link" to="/">
+        <Link className="back-link" to="/jobs">
           Back to jobs
         </Link>
         <div className="card empty-state">
@@ -497,7 +497,7 @@ export default function JobDetailPage() {
   if (loading) {
     return (
       <div className="page" aria-busy="true">
-        <Link className="back-link" to="/">
+        <Link className="back-link" to="/jobs">
           Back to jobs
         </Link>
         <div className="card card-pad">
@@ -513,7 +513,7 @@ export default function JobDetailPage() {
   if (jobError || !job) {
     return (
       <div className="page">
-        <Link className="back-link" to="/">
+        <Link className="back-link" to="/jobs">
           Back to jobs
         </Link>
         <div className="alert alert--error" role="alert">
@@ -534,7 +534,7 @@ export default function JobDetailPage() {
 
   return (
     <div className="page">
-      <Link className="back-link" to="/">
+      <Link className="back-link" to="/jobs">
         Back to jobs
       </Link>
 

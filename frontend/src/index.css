@@ -1190,6 +1190,65 @@ details summary {
   }
 }
 
+/* ---------- Home overview ---------- */
+
+.step-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 20px;
+  color: var(--text);
+}
+
+.step-card:hover {
+  border-color: var(--border-strong);
+  text-decoration: none;
+}
+
+.step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+
+.step-num--done {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.step-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.step-title {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.step-desc {
+  margin-top: 2px;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+}
+
+.step-status {
+  flex: none;
+  margin-left: auto;
+  text-align: right;
+}
+
 /* ---------- Responsive ---------- */
 
 @media (max-width: 860px) {

@@ -154,7 +154,7 @@ export default function ApplicationsPage() {
                 the tailored resume for your review — approval is always yours.
               </p>
               <p style={{ marginTop: 16 }}>
-                <Link className="btn btn--primary" to="/">
+                <Link className="btn btn--primary" to="/jobs">
                   Browse jobs
                 </Link>
               </p>

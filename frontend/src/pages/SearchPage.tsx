@@ -184,7 +184,7 @@ function SearchResult({ result }: { result: SmartSearchResponse }) {
       </details>
 
       <p style={{ marginTop: 16 }}>
-        <Link className="btn" to="/">
+        <Link className="btn" to="/jobs">
           View discovered jobs
         </Link>
       </p>
