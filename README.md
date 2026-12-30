@@ -1,32 +1,21 @@
 # CareerOS
 
-CareerOS is a self-hosted, human-supervised job search agent. It parses your
-resume into a structured profile, finds matching roles across 71 public company
-job boards, scores them against your confirmed experience, and prepares tailored
-applications for your review. Nothing is submitted without your explicit
-approval.
+I built CareerOS to run my own job search without the tab-hoarding and
+copy-paste tailoring. It's a small self-hosted app (FastAPI backend, React
+frontend) that:
 
-## How it works
+- turns a resume into a profile I review and confirm, claim by claim
+- searches 71 company job boards on demand, or on a schedule
+- scores each posting against my confirmed experience and shows its work
+- drafts a tailored resume per job and waits for me to approve it
 
-1. **Profile** — Upload a PDF or DOCX resume. Skills, education, experience, and
-   projects are extracted into a draft profile. Every extracted claim starts as
-   *unreviewed*; you confirm what is accurate before it is used anywhere.
-2. **Search** — A search run plans titles from your confirmed profile (Groq,
-   with a deterministic fallback when no API key is set), then fetches matching
-   postings from boards tagged `startup`, `mnc`, or `service_based`. Closed or
-   unlisted postings are skipped. The jobs UI defaults to postings from the
-   last 30 days.
-3. **Review** — Each job shows an evidence-based match score, eligibility issues
-   (seniority, required years of experience, location), matched requirements,
-   and gaps. Segment tags never affect scores.
-4. **Apply** — Preparing an application builds a tailored resume draft from
-   confirmed evidence only and runs a factuality check. Approval is bound to
-   the exact resume content hash; any later change requires re-approval.
-   CareerOS does not submit applications.
+It never submits applications. Approval is a deliberate click, bound to the
+exact resume content — edit the resume afterwards and the approval no longer
+counts.
 
 ## Quick start
 
-### Backend
+Backend:
 
 ```powershell
 python -m venv .venv
@@ -36,14 +25,7 @@ Copy-Item .env.example .env
 uvicorn app.main:create_app --factory --app-dir backend --reload
 ```
 
-The API runs at `http://127.0.0.1:8000` (`GET /health` returns
-`{"status": "ok"}`). SQLite is used by default. For Postgres, set `DB_HOST`,
-`DB_NAME`, and `DB_USER` (plus `DB_PASSWORD` if needed) in `.env` and install
-the driver with `pip install -e "backend[postgres]"`.
-
-### Frontend (development)
-
-In a second terminal:
+Frontend, in a second terminal:
 
 ```powershell
 cd frontend
@@ -51,75 +33,81 @@ npm install
 npm run dev
 ```
 
-The UI runs at `http://127.0.0.1:5173` and proxies `/api` to the backend, so no
-CORS configuration is needed.
+Backend at `http://127.0.0.1:8000`, UI at `http://127.0.0.1:5173` (Vite proxies
+`/api` to the backend). SQLite is the default database; set `DB_HOST`,
+`DB_NAME`, and `DB_USER` in `.env` and `pip install -e "backend[postgres]"` to
+use Postgres instead.
 
-### Production (single process)
+For production, build the frontend once (`npm run build` in `frontend/`) and
+start only the backend — it serves the UI at `/` and the API at `/api/v1` from
+the same process.
 
-Build the frontend once; the backend then serves the API and the UI from one
-process:
+## The flow
 
-```powershell
-cd frontend
-npm run build
-cd ..
-uvicorn app.main:create_app --factory --app-dir backend --port 8000
-```
+1. **Profile.** Upload a PDF or DOCX resume. The parser extracts skills,
+   education, experience, and projects into a draft. Nothing extracted is
+   trusted automatically: every claim starts as *unreviewed* and only counts
+   once I confirm it. Bad extraction is normal — the review step exists
+   because of it.
+2. **Search.** A search plans titles from the confirmed profile (Groq does
+   this when `GROQ_API_KEY` is set; otherwise a set of requested titles is
+   expanded deterministically), seeds any missing boards, then fetches
+   matching postings. A full run across all segments takes a few minutes.
+3. **Review.** Each job gets a score built from evidence I can inspect:
+   matched requirements with the profile items behind them, gaps, unconfirmed
+   evidence, and eligibility problems (seniority, years of experience,
+   location). Boards are tagged `startup`, `mnc`, or `service_based`, but the
+   tag never changes the score.
+4. **Apply.** Preparing an application re-renders my resume from confirmed
+   evidence only, picks bullets relevant to that job, and checks every bullet
+   against the profile text (the "factuality" check). I approve or reject it
+   in the UI. That's the end of the automation.
 
-Open `http://127.0.0.1:8000`. Serving is automatic when `frontend/dist`
-exists; set `FRONTEND_DIST_PATH` to override the location.
+## Things that caught me out
+
+- **Old postings never die.** As of 2026-12-30 our database has zero postings
+  from the last 7 days and 119 from over a year ago — Palantir still lists a
+  Forward Deployed Engineer requisition whose posting date is 2009. Those
+  boards genuinely keep them open, so fetch-time filtering can't help. The
+  jobs page defaults to the last 30 days; switch to "Any time" to see the
+  whole pile. Closed or unlisted postings *are* skipped when fetching, where
+  the board exposes that signal.
+- **SmartRecruiters hides descriptions.** Its list endpoint returns titles
+  only, so we fetch the full posting only when the title already matches.
+- **Scores are only as good as the profile.** Let unreviewed claims through
+  and matching will happily use extraction mistakes. Confirm carefully.
+- **Groq is optional.** Without a key, smart search needs titles passed in
+  explicitly and expands them with fixed rules. The rest of the app doesn't
+  care.
 
 ## Configuration
 
-Settings come from environment variables or `.env` (see `.env.example`).
+Settings come from the environment or `.env` (see `.env.example`). The ones
+that matter:
 
-| Variable | Default | Description |
+| Variable | Default | Notes |
 | --- | --- | --- |
-| `APP_NAME` | `CareerOS` | Application name |
-| `ENVIRONMENT` | `development` | Environment name |
-| `LOG_LEVEL` | `INFO` | Log level (JSON lines to stdout) |
-| `DATABASE_URL` | `sqlite+pysqlite:///./storage/careeros.db` | Database connection string |
-| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_SSLMODE` | unset | Postgres settings; take precedence over `DATABASE_URL` when host, name, and user are set |
-| `STORAGE_PATH` | `./storage/files` | Directory for uploaded resumes |
-| `FRONTEND_DIST_PATH` | auto-detected | Built frontend directory served by the backend |
-| `GROQ_API_KEY` | unset | Groq API key for AI-planned search titles (never logged) |
-| `GROQ_MODEL` | `openai/gpt-oss-20b` | Groq chat model used for query planning |
-| `GROQ_API_BASE` | `https://api.groq.com/openai/v1` | Groq OpenAI-compatible endpoint |
-| `GROQ_TIMEOUT_SECONDS` | `20` | Groq request timeout |
-| `VITE_API_BASE_URL` | unset (dev proxy) | Frontend only: API base URL for a separately hosted backend |
+| `DATABASE_URL` | SQLite file under `storage/` | Overridden by the `DB_*` group below |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_SSLMODE` | unset | Postgres; used when host, name, and user are all set |
+| `STORAGE_PATH` | `./storage/files` | Uploaded resumes |
+| `FRONTEND_DIST_PATH` | `frontend/dist` | Built UI the backend serves; point elsewhere if you build separately |
+| `GROQ_API_KEY` | unset | Enables AI-planned search titles |
+| `GROQ_MODEL` | `openai/gpt-oss-20b` | Any Groq chat model with JSON mode works |
+| `LOG_LEVEL` | `INFO` | JSON logs, one object per line |
 
-## Job search
+## Searching on a schedule
 
-Sources are a curated catalog of 71 public job boards (Greenhouse, Lever,
-Ashby, SmartRecruiters), tagged by segment:
-
-- `startup` — early-stage and AI-lab companies
-- `mnc` — large multinational product companies
-- `service_based` — IT services, consulting, and agencies
-
-Seeding probes each board once against its public API and registers only those
-that respond. Seeding is idempotent: existing sources are skipped and missing
-metadata (company name, segment) is backfilled.
-
-A full search — plan titles, seed missing sources, discover postings — is one
-call:
+The CLI runs the same search without the server:
 
 ```powershell
-curl -X POST http://127.0.0.1:8000/api/v1/jobs/smart-search `
-  -H "Content-Type: application/json" -d "{}"
+careeros smart-search                                              # everything, seeded
+careeros smart-search --segment startup --remote-only --limit 100
+careeros smart-search --no-seed --json                             # machine-readable
 ```
 
-It can also run headless on a schedule via the `careeros` CLI (same flow,
-exit codes `0` ok / `1` failure / `2` invalid input / `3` planning failed):
-
-```powershell
-careeros smart-search
-careeros smart-search --segment startup --segment mnc --remote-only --limit 100
-careeros smart-search --no-seed --json
-```
-
-Run the CLI from the repository root so `.env` is picked up. Examples for daily
-09:00 runs:
+Exit codes: `0` fine, `1` unexpected failure, `2` bad input (e.g. no confirmed
+profile), `3` title planning failed. Run it from the repo root so `.env` is
+found. Daily at 09:00:
 
 ```cron
 0 9 * * * cd /path/to/CareerOS && .venv/bin/careeros smart-search >> storage/smart-search.log 2>&1
@@ -130,86 +118,64 @@ schtasks /create /tn "CareerOS Smart Search" /sc daily /st 09:00 `
   /tr "\"C:\path\to\CareerOS\.venv\Scripts\careeros.exe\" smart-search"
 ```
 
-Optional smart-search fields: `titles` (hints), `locations`, `remote_only`,
-`limit`, `segments`, `seed_sources`. The response reports the planned titles,
-whether they came from Groq or the deterministic fallback, seed outcomes,
-unverified boards, and per-source discovery statistics.
+Search options (CLI flags mirror the API body): `--title` hints (repeatable,
+comma-separated), `--location`, `--remote-only`, `--limit` per source, and
+`--segment` (repeatable; default all three). The response lists the titles
+actually searched, seed counts, unverified boards, and per-source statistics.
 
 ## API
 
-| Method | Path | Description |
-| --- | --- | --- |
-| `GET` | `/health` | Health check |
-| `POST` | `/api/v1/resumes/upload` | Upload a PDF or DOCX resume (max 5 MB); creates a draft profile |
-| `GET` | `/api/v1/resumes` | List uploaded resumes |
-| `GET` | `/api/v1/profile` | Latest candidate profile |
-| `POST` | `/api/v1/profile/confirm` | Confirm all unreviewed claims |
-| `GET` | `/api/v1/jobs` | Discovered jobs; optional `segment` filter |
-| `GET` | `/api/v1/jobs/{id}` | One job |
-| `POST` | `/api/v1/jobs/smart-search` | Plan titles, seed catalogs, discover postings |
-| `POST` | `/api/v1/jobs/discover` | Discover postings from enabled sources; optional `segment` filter |
-| `POST` | `/api/v1/jobs/{id}/match` | Score a job against the latest profile |
-| `POST` | `/api/v1/jobs/{id}/tailor` | Build a tailored resume draft from confirmed evidence |
-| `GET` | `/api/v1/job-sources` | Registered job sources |
-| `POST` | `/api/v1/job-sources/seed` | Verify and register catalog sources (`startup` / `mnc` / `service_based` / `all`) |
-| `POST` | `/api/v1/applications` | Prepare an application for a job (`{"job_id": ...}`) |
-| `GET` | `/api/v1/applications` | Applications; optional `job_id` / `status` filters |
-| `GET` | `/api/v1/applications/{id}` | One application |
-| `POST` | `/api/v1/applications/{id}/approve` | Approve the exact prepared resume (optional note) |
-| `POST` | `/api/v1/applications/{id}/reject` | Reject a prepared application (optional reason) |
+FastAPI publishes interactive docs at `/docs` while the server runs — that's
+the reference, this README won't duplicate it. Everything the UI uses lives
+under `/api/v1` (resumes, profile, jobs, job-sources, applications, plus
+`GET /health`).
 
 ## Development
 
-Backend (from the repository root):
-
 ```powershell
+# backend, from the repo root
 python -m pytest backend
 ruff check backend
 ruff format --check backend
-```
 
-Frontend:
-
-```powershell
+# frontend
 cd frontend
 npm test
 npm run lint
 npm run build
 ```
 
-Pushes and pull requests run both suites in GitHub Actions (`.github/workflows/ci.yml`).
+Both suites run in GitHub Actions on every push and pull request
+(`.github/workflows/ci.yml`).
 
-## Project layout
+## Layout
 
 ```text
 backend/app/
-  api/          HTTP routes and dependencies
-  cli.py        `careeros` command-line interface
-  database/     SQLAlchemy models, session, repositories
-  domain/       Pydantic domain models and pure logic (matching, tailoring, eligibility)
-  ingestion/    Resume text extraction, section splitting, parsing
-  integrations/ Job board adapters (Greenhouse, Lever, Ashby, SmartRecruiters), Groq client
-  services/     Uploads, profile review, discovery, query planning, smart search, applications
-backend/tests/  Backend unit and API tests
+  api/          routes: resumes, profile, jobs, applications, sources
+  cli.py        the `careeros` command
+  database/     models and repositories
+  domain/       matching, eligibility, tailoring, parsing rules
+  ingestion/    resume text extraction and section parsing
+  integrations/ Greenhouse / Lever / Ashby / SmartRecruiters adapters, Groq client
+  services/     uploads, discovery, query planning, smart search, applications
 frontend/src/
-  api/          Typed API client and response models
-  components/   Shared UI components (badges)
-  lib/          Formatting helpers (labels, dates)
-  pages/        Home, Jobs, Job detail, Applications, Profile, Search
-  *.test.tsx    Vitest tests, beside the code they cover
+  api/          typed client + response types mirroring the backend models
+  components/   badges and other shared bits
+  lib/          labels and date formatting
+  pages/        Home, Profile, Search, Jobs, Job detail, Applications
+  *.test.tsx    tests, next to the code they cover
+backend/tests/  pytest suite
 ```
 
-## Principles
+## What it doesn't do
 
-- **Evidence over inference.** Scores cite confirmed profile claims; gaps and
-  unreviewed evidence are shown, not hidden. Tailored resumes contain only
-  confirmed claims, verbatim.
-- **Approval is mandatory.** An application cannot move forward without your
-  explicit approval of the exact resume content. There is no automatic
-  submission.
-- **Deterministic by default.** Parsing, matching, and eligibility are
-  rule-based. The only model call plans search titles, and every source
-  degrades gracefully without it.
-- **Public APIs only.** Boards are read through their public posting APIs and
-  verified live at seed time; sources that stop responding are reported, not
-  silently trusted.
+- Submit applications anywhere. Approval is recorded; sending is your job.
+- Scrape login-walled sites. Only public board APIs (Greenhouse, Lever,
+  Ashby, SmartRecruiters) are read — no LinkedIn/Indeed scraping, no bypassing
+  access controls.
+- Guarantee freshness. Results are as of the last search run; run it on a
+  schedule if you care.
+- Decide seniority for you. Eligibility flags obvious mismatches (e.g. a
+  staff role needing 8+ years against an internship-only profile); the rest
+  is judgement, yours included.
