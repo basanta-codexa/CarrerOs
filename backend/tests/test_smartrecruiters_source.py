@@ -143,3 +143,54 @@ def test_factory_builds_smartrecruiters_source() -> None:
 
     assert isinstance(source, SmartRecruitersJobSource)
     assert source.info.name == "smartrecruiters:endava"
+
+
+def test_parse_skips_inactive_posting() -> None:
+    inactive = {**DETAIL, "active": False}
+
+    assert parse_smartrecruiters_posting(inactive, "endava") is None
+
+
+def test_parse_skips_non_public_posting() -> None:
+    private = {**DETAIL, "visibility": "PRIVATE"}
+
+    assert parse_smartrecruiters_posting(private, "endava") is None
+
+
+def test_parse_accepts_public_visibility_case_insensitively() -> None:
+    public = {**DETAIL, "active": True, "visibility": "public"}
+
+    assert parse_smartrecruiters_posting(public, "endava") is not None
+
+
+def test_search_skips_closed_summaries_without_fetching_details() -> None:
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.path)
+        if request.url.path == "/v1/companies/endava/postings":
+            return httpx.Response(
+                200,
+                json={
+                    "totalFound": 3,
+                    "limit": 100,
+                    "offset": 0,
+                    "content": [
+                        {"id": "9", "name": "AI Engineer", "visibility": "PRIVATE"},
+                        {"id": "8", "name": "AI Engineer", "active": False},
+                        {"id": "1", "name": "AI Engineer", "visibility": "PUBLIC"},
+                    ],
+                },
+            )
+        return httpx.Response(200, json=DETAIL)
+
+    source = SmartRecruitersJobSource(
+        "endava", client=httpx.Client(transport=httpx.MockTransport(handler))
+    )
+
+    results = source.search(SearchQuery(titles=["AI Engineer"]))
+
+    assert [job.external_id for job in results] == ["744000167831964"]
+    assert "/v1/companies/endava/postings/9" not in seen
+    assert "/v1/companies/endava/postings/8" not in seen
+    assert "/v1/companies/endava/postings/1" in seen

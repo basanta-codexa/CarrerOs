@@ -94,6 +94,8 @@ class SmartRecruitersJobSource(JobSource):
                     continue
                 if posting_id is None:
                     continue
+                if not _is_open_posting(summary):
+                    continue
                 if not any(wanted.lower() in title.lower() for wanted in query.titles):
                     continue
                 detail = self._fetch_detail(posting_id)
@@ -153,6 +155,8 @@ def parse_smartrecruiters_posting(
     """Convert one SmartRecruiters posting detail into a JobListing."""
     if not isinstance(payload, dict):
         raise JobSourceParseError("smartrecruiters posting must be an object")
+    if not _is_open_posting(payload):
+        return None
     title = _clean_text(payload.get("name"))
     url = _first_string(payload, ("postingUrl", "applyUrl", "ref"))
     if not title or not url:
@@ -169,6 +173,16 @@ def parse_smartrecruiters_posting(
         employment_type=_employment_type(payload.get("typeOfEmployment")),
         published_at=_parse_datetime(payload.get("releasedDate")),
     )
+
+
+def _is_open_posting(payload: dict[str, Any]) -> bool:
+    """Only active, public postings count as open jobs worth fetching."""
+    if payload.get("active") is False:
+        return False
+    visibility = payload.get("visibility")
+    if isinstance(visibility, str) and visibility.upper() != "PUBLIC":
+        return False
+    return True
 
 
 def _description(payload: dict[str, Any]) -> str:
