@@ -167,7 +167,8 @@ npm run dev
 ```
 
 The UI runs at `http://127.0.0.1:5173`. Other commands: `npm run build`
-(type-check + production build), `npm run preview`, `npm run lint`. Set
+(type-check + production build), `npm run preview`, `npm run lint`,
+`npm test` (Vitest + Testing Library unit/component tests). Set
 `VITE_API_BASE_URL` to point the built app at a differently hosted API.
 
 For production, build once and let the backend serve everything from one

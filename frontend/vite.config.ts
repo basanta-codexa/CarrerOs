@@ -1,5 +1,5 @@
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig } from 'vitest/config'
 
 // The backend API runs on port 8000; proxying avoids CORS in development
 // and lets a production build be served from the same origin.
@@ -13,4 +13,8 @@ export default defineConfig({
   plugins: [react()],
   server: { port: 5173, proxy: apiProxy },
   preview: { port: 5173, proxy: apiProxy },
+  test: {
+    environment: 'jsdom',
+    setupFiles: ['./src/test/setup.ts'],
+  },
 })
