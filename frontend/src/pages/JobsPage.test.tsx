@@ -17,6 +17,10 @@ vi.mock('../api/client', async (importOriginal) => {
 
 const listJobsMock = vi.mocked(api.listJobs)
 
+function daysAgo(days: number): string {
+  return new Date(Date.now() - days * 86_400_000).toISOString()
+}
+
 function makeJob(overrides: Partial<StoredJob> = {}): StoredJob {
   return {
     id: 1,
@@ -38,10 +42,10 @@ function makeJob(overrides: Partial<StoredJob> = {}): StoredJob {
     },
     employment_type: 'full_time',
     seniority: 'unknown',
-    published_at: '2026-12-20T00:00:00Z',
+    published_at: daysAgo(2),
     expires_at: null,
-    first_seen_at: '2026-12-20T00:00:00Z',
-    last_seen_at: '2026-12-20T00:00:00Z',
+    first_seen_at: daysAgo(2),
+    last_seen_at: daysAgo(2),
     status: 'active',
     ...overrides,
   }
@@ -55,9 +59,9 @@ const STRIPE = makeJob({
   segment: 'mnc',
   external_id: '2',
   canonical_url: 'https://example.com/jobs/2',
-  published_at: '2026-12-21T00:00:00Z',
-  first_seen_at: '2026-12-21T00:00:00Z',
-  last_seen_at: '2026-12-21T00:00:00Z',
+  published_at: daysAgo(1),
+  first_seen_at: daysAgo(1),
+  last_seen_at: daysAgo(1),
 })
 
 function renderPage(initialEntry = '/') {
@@ -151,5 +155,42 @@ describe('JobsPage', () => {
 
     expect(await screen.findByText('AI Platform Engineer')).toBeInTheDocument()
     expect(listJobsMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('hides jobs older than 30 days by default', async () => {
+    const user = userEvent.setup()
+    const old = makeJob({
+      id: 3,
+      title: 'Legacy Platform Role',
+      published_at: daysAgo(60),
+      first_seen_at: daysAgo(60),
+      last_seen_at: daysAgo(60),
+    })
+    listJobsMock.mockResolvedValue([SUPABASE, old])
+
+    renderPage()
+
+    expect(await screen.findByText('AI Platform Engineer')).toBeInTheDocument()
+    expect(screen.queryByText('Legacy Platform Role')).not.toBeInTheDocument()
+
+    await user.selectOptions(screen.getByLabelText(/freshness/i), 'all')
+
+    expect(await screen.findByText('Legacy Platform Role')).toBeInTheDocument()
+  })
+
+  it('honors the fresh=7 URL filter', async () => {
+    const tenDaysOld = makeJob({
+      id: 4,
+      title: 'Recent-ish Role',
+      published_at: daysAgo(10),
+      first_seen_at: daysAgo(10),
+      last_seen_at: daysAgo(10),
+    })
+    listJobsMock.mockResolvedValue([SUPABASE, tenDaysOld])
+
+    renderPage('/?fresh=7')
+
+    expect(await screen.findByText('AI Platform Engineer')).toBeInTheDocument()
+    expect(screen.queryByText('Recent-ish Role')).not.toBeInTheDocument()
   })
 })

@@ -7,6 +7,7 @@ import { SegmentBadge, WorkModeBadge } from '../components/badges'
 import {
   companyInitials,
   employmentTypeLabel,
+  formatDateTime,
   formatRelativeDate,
   locationLabel,
 } from '../lib/format'
@@ -19,6 +20,15 @@ const SEGMENT_TABS = [
   { value: 'mnc', label: 'MNC' },
   { value: 'service_based', label: 'Service-based' },
 ] as const
+
+const FRESH_OPTIONS = [
+  { value: 'all', label: 'Any time' },
+  { value: '90', label: 'Last 90 days' },
+  { value: '30', label: 'Last 30 days' },
+  { value: '7', label: 'Last 7 days' },
+] as const
+
+const DEFAULT_FRESH_DAYS = 30
 
 function postedTime(job: StoredJob): number {
   const time = Date.parse(job.published_at ?? job.first_seen_at)
@@ -47,9 +57,17 @@ export default function JobsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const segment = searchParams.get('segment') ?? ''
   const query = searchParams.get('q') ?? ''
+  const freshParam = searchParams.get('fresh')
+  const freshDays =
+    freshParam === 'all'
+      ? null
+      : [7, 30, 90].includes(Number(freshParam))
+        ? Number(freshParam)
+        : DEFAULT_FRESH_DAYS
   const page = Math.max(1, Number(searchParams.get('page') ?? '1') || 1)
 
   const [reloadKey, setReloadKey] = useState(0)
+  const [now] = useState(() => Date.now())
   const [loadState, setLoadState] = useState<{
     segment: string
     reloadKey: number
@@ -94,9 +112,15 @@ export default function JobsPage() {
 
   const filtered = useMemo(() => {
     if (!jobs) return []
-    const visible = query.trim() ? jobs.filter((job) => matchesQuery(job, query)) : jobs
+    let visible = query.trim()
+      ? jobs.filter((job) => matchesQuery(job, query))
+      : jobs
+    if (freshDays !== null) {
+      const cutoff = now - freshDays * 86_400_000
+      visible = visible.filter((job) => postedTime(job) >= cutoff)
+    }
     return [...visible].sort((a, b) => postedTime(b) - postedTime(a))
-  }, [jobs, query])
+  }, [jobs, query, freshDays, now])
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
   const currentPage = Math.min(page, totalPages)
@@ -115,7 +139,7 @@ export default function JobsPage() {
   }
 
   function clearFilters() {
-    setSearchParams({}, { replace: true })
+    setSearchParams({ fresh: 'all' }, { replace: true })
   }
 
   return (
@@ -153,6 +177,20 @@ export default function JobsPage() {
             updateParams({ q: event.target.value || null, page: null })
           }
         />
+        <select
+          className="select"
+          aria-label="Freshness"
+          value={freshDays === null ? 'all' : String(freshDays)}
+          onChange={(event) =>
+            updateParams({ fresh: event.target.value, page: null })
+          }
+        >
+          {FRESH_OPTIONS.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
         <span className="spacer" />
         {!loading && !error && (
           <span className="text-secondary text-sm">
@@ -245,8 +283,17 @@ export default function JobsPage() {
                     <td>
                       <WorkModeBadge mode={job.location.work_mode} />
                     </td>
-                    <td className="text-secondary nowrap">
-                      {formatRelativeDate(job.published_at ?? job.first_seen_at)}
+                    <td
+                      className="text-secondary nowrap"
+                      title={
+                        job.published_at
+                          ? formatDateTime(job.published_at)
+                          : `First seen ${formatDateTime(job.first_seen_at)}`
+                      }
+                    >
+                      {job.published_at
+                        ? formatRelativeDate(job.published_at)
+                        : `Found ${formatRelativeDate(job.first_seen_at)}`}
                     </td>
                   </tr>
                 ))}
