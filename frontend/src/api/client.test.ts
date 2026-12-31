@@ -14,20 +14,56 @@ afterEach(() => {
 })
 
 describe('api client', () => {
-  it('builds the segment query for listJobs', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse([]))
+  it('builds the query string for listJobs', async () => {
+    const payload = {
+      items: [],
+      total: 0,
+      page: 2,
+      page_size: 50,
+      pages: 0,
+      all_jobs_total: 0,
+    }
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(payload))
     vi.stubGlobal('fetch', fetchMock)
 
-    const jobs = await api.listJobs('startup')
+    const jobs = await api.listJobs({
+      segment: 'startup',
+      q: 'ai engineer',
+      freshDays: 30,
+      page: 2,
+      pageSize: 50,
+      includeClosed: true,
+    })
 
-    expect(jobs).toEqual([])
+    expect(jobs).toEqual(payload)
     expect(fetchMock).toHaveBeenCalledWith(
-      '/api/v1/jobs?segment=startup',
+      '/api/v1/jobs?segment=startup&q=ai+engineer&fresh_days=30&page=2&page_size=50&include_closed=true',
       expect.objectContaining({
         headers: expect.objectContaining({
           'Content-Type': 'application/json',
         }),
       }),
+    )
+  })
+
+  it('omits unset listJobs parameters', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({
+        items: [],
+        total: 0,
+        page: 1,
+        page_size: 50,
+        pages: 0,
+        all_jobs_total: 0,
+      }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    await api.listJobs()
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/jobs',
+      expect.anything(),
     )
   })
 

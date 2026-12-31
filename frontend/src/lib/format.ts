@@ -3,7 +3,7 @@ import type {
   EmploymentType,
   Segment,
   Seniority,
-  StoredJob,
+  StoredJobSummary,
   VerificationStatus,
   WorkMode,
 } from '../api/types'
@@ -68,7 +68,7 @@ export function applicationStatusLabel(status: ApplicationStatus): string {
   return APPLICATION_STATUS_LABELS[status]
 }
 
-export function locationLabel(job: StoredJob): string {
+export function locationLabel(job: StoredJobSummary): string {
   const { city, country } = job.location
   if (city && country) return `${city}, ${country}`
   if (city) return city

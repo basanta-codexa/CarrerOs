@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 
 import { api, ApiError } from '../api/client'
-import type { StoredJob } from '../api/types'
+import type { JobListResponse } from '../api/types'
 import { SegmentBadge, WorkModeBadge } from '../components/badges'
 import {
   companyInitials,
@@ -29,66 +29,69 @@ const FRESH_OPTIONS = [
 ] as const
 
 const DEFAULT_FRESH_DAYS = 30
+const SEARCH_DEBOUNCE_MS = 250
 
-function postedTime(job: StoredJob): number {
-  const time = Date.parse(job.published_at ?? job.first_seen_at)
-  return Number.isNaN(time) ? 0 : time
-}
-
-function matchesQuery(job: StoredJob, query: string): boolean {
-  const haystack = [
-    job.title,
-    job.company,
-    job.source,
-    job.location.city ?? '',
-    job.location.country ?? '',
-    employmentTypeLabel(job.employment_type),
-  ]
-    .join(' ')
-    .toLowerCase()
-  return query
-    .toLowerCase()
-    .split(/\s+/)
-    .filter(Boolean)
-    .every((token) => haystack.includes(token))
+function parseFreshDays(param: string | null): number | undefined {
+  if (param === 'all') return undefined
+  const parsed = Number(param)
+  return [7, 30, 90].includes(parsed) ? parsed : DEFAULT_FRESH_DAYS
 }
 
 export default function JobsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const segment = searchParams.get('segment') ?? ''
   const query = searchParams.get('q') ?? ''
-  const freshParam = searchParams.get('fresh')
-  const freshDays =
-    freshParam === 'all'
-      ? null
-      : [7, 30, 90].includes(Number(freshParam))
-        ? Number(freshParam)
-        : DEFAULT_FRESH_DAYS
+  const freshDays = parseFreshDays(searchParams.get('fresh'))
   const page = Math.max(1, Number(searchParams.get('page') ?? '1') || 1)
 
+  // The search box keeps a local draft tied to the URL query it started from,
+  // so outside URL changes (back navigation, "Clear filters") show up without
+  // syncing state inside an effect.
+  const [draft, setDraft] = useState<{ base: string; value: string } | null>(
+    null,
+  )
+  const queryInput = draft && draft.base === query ? draft.value : query
   const [reloadKey, setReloadKey] = useState(0)
-  const [now] = useState(() => Date.now())
+
+  useEffect(() => {
+    if (queryInput === query) return
+    const timer = setTimeout(() => {
+      const next = new URLSearchParams(searchParams)
+      const trimmed = queryInput.trim()
+      if (trimmed) next.set('q', trimmed)
+      else next.delete('q')
+      next.delete('page')
+      setSearchParams(next, { replace: true })
+    }, SEARCH_DEBOUNCE_MS)
+    return () => clearTimeout(timer)
+  }, [queryInput, query, searchParams, setSearchParams])
+
+  const requestKey = [segment, query, freshDays ?? 'all', page, reloadKey].join('|')
   const [loadState, setLoadState] = useState<{
-    segment: string
-    reloadKey: number
-    jobs: StoredJob[] | null
+    key: string
+    data: JobListResponse | null
     error: string | null
-  }>({ segment, reloadKey: 0, jobs: null, error: null })
+  }>({ key: '', data: null, error: null })
 
   useEffect(() => {
     let cancelled = false
     api
-      .listJobs(segment || undefined)
+      .listJobs({
+        segment: segment || undefined,
+        q: query || undefined,
+        freshDays,
+        page,
+        pageSize: PAGE_SIZE,
+      })
       .then((data) => {
         if (cancelled) return
-        setLoadState({ segment, reloadKey, jobs: data, error: null })
+        setLoadState({ key: requestKey, data, error: null })
       })
       .catch((err: unknown) => {
         if (cancelled) return
         setLoadState({
-          segment,
-          reloadKey,
-          jobs: null,
+          key: requestKey,
+          data: null,
           error:
             err instanceof ApiError
               ? err.message
@@ -98,36 +101,24 @@ export default function JobsPage() {
     return () => {
       cancelled = true
     }
-  }, [segment, reloadKey])
+    // requestKey changes whenever any request parameter changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestKey])
 
-  const jobs =
-    loadState.segment === segment && loadState.reloadKey === reloadKey
-      ? loadState.jobs
-      : null
-  const error =
-    loadState.segment === segment && loadState.reloadKey === reloadKey
-      ? loadState.error
-      : null
-  const loading = jobs === null && error === null
+  const data = loadState.key === requestKey ? loadState.data : null
+  const error = loadState.key === requestKey ? loadState.error : null
+  const loading = data === null && error === null
 
-  const filtered = useMemo(() => {
-    if (!jobs) return []
-    let visible = query.trim()
-      ? jobs.filter((job) => matchesQuery(job, query))
-      : jobs
-    if (freshDays !== null) {
-      const cutoff = now - freshDays * 86_400_000
-      visible = visible.filter((job) => postedTime(job) >= cutoff)
-    }
-    return [...visible].sort((a, b) => postedTime(b) - postedTime(a))
-  }, [jobs, query, freshDays, now])
+  const totalPages = data?.pages ?? 0
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
-  const currentPage = Math.min(page, totalPages)
-  const pageJobs = filtered.slice(
-    (currentPage - 1) * PAGE_SIZE,
-    currentPage * PAGE_SIZE,
-  )
+  // If a filter shrinks the result set while an older page is selected, move
+  // to the last valid page instead of showing an empty page.
+  useEffect(() => {
+    if (!data || data.pages === 0 || page <= data.pages) return
+    const next = new URLSearchParams(searchParams)
+    next.set('page', String(data.pages))
+    setSearchParams(next, { replace: true })
+  }, [data, page, searchParams, setSearchParams])
 
   function updateParams(patch: Record<string, string | null>) {
     const next = new URLSearchParams(searchParams)
@@ -139,8 +130,12 @@ export default function JobsPage() {
   }
 
   function clearFilters() {
+    setDraft(null)
     setSearchParams({ fresh: 'all' }, { replace: true })
   }
+
+  const jobs = data?.items ?? []
+  const total = data?.total ?? 0
 
   return (
     <div className="page">
@@ -171,16 +166,16 @@ export default function JobsPage() {
           className="input search-input"
           type="search"
           placeholder="Search title, company, location…"
-          value={query}
+          value={queryInput}
           aria-label="Search jobs"
           onChange={(event) =>
-            updateParams({ q: event.target.value || null, page: null })
+            setDraft({ base: query, value: event.target.value })
           }
         />
         <select
           className="select"
           aria-label="Freshness"
-          value={freshDays === null ? 'all' : String(freshDays)}
+          value={freshDays === undefined ? 'all' : String(freshDays)}
           onChange={(event) =>
             updateParams({ fresh: event.target.value, page: null })
           }
@@ -193,8 +188,8 @@ export default function JobsPage() {
         </select>
         <span className="spacer" />
         {!loading && !error && (
-          <span className="text-secondary text-sm">
-            {filtered.length} {filtered.length === 1 ? 'role' : 'roles'}
+          <span className="text-secondary text-sm" role="status">
+            {total} {total === 1 ? 'role' : 'roles'}
           </span>
         )}
       </div>
@@ -220,9 +215,9 @@ export default function JobsPage() {
         </div>
       )}
 
-      {!loading && !error && jobs && filtered.length === 0 && (
+      {!loading && !error && data && jobs.length === 0 && (
         <div className="card empty-state">
-          {jobs.length === 0 ? (
+          {data.all_jobs_total === 0 ? (
             <>
               <h2>No jobs discovered yet</h2>
               <p>
@@ -234,7 +229,7 @@ export default function JobsPage() {
           ) : (
             <>
               <h2>No jobs match your filters</h2>
-              <p>Try a different search term or segment.</p>
+              <p>Try a different search term, segment, or freshness window.</p>
               <p style={{ marginTop: 16 }}>
                 <button type="button" className="btn" onClick={clearFilters}>
                   Clear filters
@@ -245,7 +240,7 @@ export default function JobsPage() {
         </div>
       )}
 
-      {!loading && !error && pageJobs.length > 0 && (
+      {!loading && !error && jobs.length > 0 && (
         <>
           <div className="table-wrap">
             <table className="table">
@@ -259,7 +254,7 @@ export default function JobsPage() {
                 </tr>
               </thead>
               <tbody>
-                {pageJobs.map((job) => (
+                {jobs.map((job) => (
                   <tr key={job.id}>
                     <td>
                       <div className="company-cell">
@@ -306,23 +301,19 @@ export default function JobsPage() {
               <button
                 type="button"
                 className="btn"
-                disabled={currentPage <= 1}
-                onClick={() =>
-                  updateParams({ page: String(currentPage - 1) })
-                }
+                disabled={page <= 1}
+                onClick={() => updateParams({ page: String(page - 1) })}
               >
                 Previous
               </button>
               <span className="page-info">
-                Page {currentPage} of {totalPages}
+                Page {Math.min(page, totalPages)} of {totalPages}
               </span>
               <button
                 type="button"
                 className="btn"
-                disabled={currentPage >= totalPages}
-                onClick={() =>
-                  updateParams({ page: String(currentPage + 1) })
-                }
+                disabled={page >= totalPages}
+                onClick={() => updateParams({ page: String(page + 1) })}
               >
                 Next
               </button>
@@ -330,6 +321,7 @@ export default function JobsPage() {
           )}
         </>
       )}
+
     </div>
-  );
+  )
 }

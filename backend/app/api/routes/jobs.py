@@ -1,14 +1,22 @@
+import math
+from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import AnyHttpUrl, BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_session
 from app.database.repositories.candidate_profiles import CandidateProfileRepository
 from app.database.repositories.job_sources import JobSourceRepository
 from app.database.repositories.jobs import JobRepository, listing_from_record
-from app.domain.jobs import JobListing, SearchQuery
+from app.domain.jobs import (
+    EmploymentType,
+    JobLocation,
+    JobStatus,
+    SearchQuery,
+    Seniority,
+)
 from app.domain.matching import MatchResult, match_job
 from app.domain.query_expansion import expand_titles
 from app.domain.resume_document import FactualityError, RenderedResume, render_resume
@@ -54,9 +62,37 @@ class DiscoverResponse(BaseModel):
     per_source: list[SourceStatsOut]
 
 
-class StoredJob(JobListing):
+class StoredJobSummary(BaseModel):
+    """Listing metadata without the (large) description body."""
+
     id: int
     segment: str | None = None
+    source: str
+    external_id: str | None = None
+    company: str
+    title: str
+    canonical_url: AnyHttpUrl
+    location: JobLocation
+    employment_type: EmploymentType
+    seniority: Seniority
+    published_at: datetime | None = None
+    expires_at: datetime | None = None
+    first_seen_at: datetime
+    last_seen_at: datetime
+    status: JobStatus
+
+
+class StoredJob(StoredJobSummary):
+    description: str = ""
+
+
+class JobListResponse(BaseModel):
+    items: list[StoredJobSummary]
+    total: int
+    page: int
+    page_size: int
+    pages: int
+    all_jobs_total: int
 
 
 def _source_segments(session: Session) -> dict[str, str | None]:
@@ -73,13 +109,47 @@ def _stored_job(record, segments: dict[str, str | None]) -> StoredJob:
     )
 
 
-@router.get("", response_model=list[StoredJob])
-def list_jobs(session: SessionDep, segment: str | None = None) -> list[StoredJob]:
+def _stored_job_summary(record, segments: dict[str, str | None]) -> StoredJobSummary:
+    listing = listing_from_record(record)
+    return StoredJobSummary(
+        id=record.id,
+        segment=segments.get(record.source),
+        **listing.model_dump(exclude={"description"}),
+    )
+
+
+@router.get("", response_model=JobListResponse)
+def list_jobs(
+    session: SessionDep,
+    segment: str | None = None,
+    q: Annotated[str | None, Query(max_length=200)] = None,
+    fresh_days: Annotated[int | None, Query(ge=1, le=3650)] = None,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 50,
+    include_closed: bool = False,
+) -> JobListResponse:
     segments = _source_segments(session)
-    jobs = [_stored_job(record, segments) for record in JobRepository(session).list()]
+    sources: set[str] | None = None
     if segment is not None:
-        jobs = [job for job in jobs if job.segment == segment]
-    return jobs
+        sources = {name for name, value in segments.items() if value == segment}
+
+    repository = JobRepository(session)
+    records, total = repository.list_page(
+        sources=sources,
+        query=q,
+        fresh_days=fresh_days,
+        include_closed=include_closed,
+        page=page,
+        page_size=page_size,
+    )
+    return JobListResponse(
+        items=[_stored_job_summary(record, segments) for record in records],
+        total=total,
+        page=page,
+        page_size=page_size,
+        pages=math.ceil(total / page_size),
+        all_jobs_total=repository.count(),
+    )
 
 
 @router.get("/{job_id}", response_model=StoredJob)

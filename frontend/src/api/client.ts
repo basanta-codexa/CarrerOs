@@ -1,6 +1,7 @@
 import type {
   Application,
   CandidateProfile,
+  JobListResponse,
   JobSourceOut,
   MatchResult,
   ResumeSummary,
@@ -11,6 +12,15 @@ import type {
   StoredJob,
   TailorResponse,
 } from './types'
+
+export interface JobListParams {
+  segment?: string
+  q?: string
+  freshDays?: number
+  page?: number
+  pageSize?: number
+  includeClosed?: boolean
+}
 
 export class ApiError extends Error {
   readonly status: number
@@ -59,9 +69,20 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  listJobs(segment?: string): Promise<StoredJob[]> {
-    const query = segment ? `?segment=${encodeURIComponent(segment)}` : ''
-    return request<StoredJob[]>(`/api/v1/jobs${query}`)
+  listJobs(params: JobListParams = {}): Promise<JobListResponse> {
+    const query = new URLSearchParams()
+    if (params.segment) query.set('segment', params.segment)
+    if (params.q) query.set('q', params.q)
+    if (params.freshDays !== undefined) {
+      query.set('fresh_days', String(params.freshDays))
+    }
+    if (params.page !== undefined) query.set('page', String(params.page))
+    if (params.pageSize !== undefined) query.set('page_size', String(params.pageSize))
+    if (params.includeClosed) query.set('include_closed', 'true')
+    const suffix = query.toString()
+    return request<JobListResponse>(
+      `/api/v1/jobs${suffix ? `?${suffix}` : ''}`,
+    )
   },
   getJob(id: number): Promise<StoredJob> {
     return request<StoredJob>(`/api/v1/jobs/${id}`)

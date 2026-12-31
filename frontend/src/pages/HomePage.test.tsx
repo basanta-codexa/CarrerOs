@@ -59,7 +59,14 @@ beforeEach(() => {
   listJobsMock.mockReset()
   listApplicationsMock.mockReset()
   listSourcesMock.mockReset()
-  listJobsMock.mockResolvedValue([])
+  listJobsMock.mockResolvedValue({
+    items: [],
+    total: 0,
+    page: 1,
+    page_size: 1,
+    pages: 0,
+    all_jobs_total: 0,
+  })
   listApplicationsMock.mockResolvedValue([])
   listSourcesMock.mockResolvedValue([])
 })
@@ -99,10 +106,14 @@ describe('HomePage', () => {
 
   it('summarizes progress for a set-up user', async () => {
     getProfileMock.mockResolvedValue(makeProfile())
-    listJobsMock.mockResolvedValue([
-      { id: 1 },
-      { id: 2 },
-    ] as unknown as Awaited<ReturnType<typeof api.listJobs>>)
+    listJobsMock.mockResolvedValue({
+      items: [],
+      total: 2,
+      page: 1,
+      page_size: 1,
+      pages: 2,
+      all_jobs_total: 2,
+    })
     listApplicationsMock.mockResolvedValue([
       { id: 9 },
     ] as unknown as Awaited<ReturnType<typeof api.listApplications>>)

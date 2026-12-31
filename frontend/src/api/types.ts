@@ -37,14 +37,13 @@ export interface JobLocation {
   timezone_restrictions: string[]
 }
 
-export interface StoredJob {
+export interface StoredJobSummary {
   id: number
   segment: Segment | null
   source: string
   external_id: string | null
   company: string
   title: string
-  description: string
   canonical_url: string
   location: JobLocation
   employment_type: EmploymentType
@@ -54,6 +53,19 @@ export interface StoredJob {
   first_seen_at: string
   last_seen_at: string
   status: JobStatus
+}
+
+export interface StoredJob extends StoredJobSummary {
+  description: string
+}
+
+export interface JobListResponse {
+  items: StoredJobSummary[]
+  total: number
+  page: number
+  page_size: number
+  pages: number
+  all_jobs_total: number
 }
 
 export type EligibilityStatus = 'eligible' | 'ineligible' | 'needs_review'

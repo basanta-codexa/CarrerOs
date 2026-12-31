@@ -63,7 +63,7 @@ export default function HomePage() {
     let cancelled = false
     Promise.allSettled([
       api.getProfile(),
-      api.listJobs(),
+      api.listJobs({ pageSize: 1 }),
       api.listApplications('ready_for_review'),
       api.listSources(),
     ]).then(([profileRes, jobsRes, appsRes, sourcesRes]) => {
@@ -76,7 +76,7 @@ export default function HomePage() {
                 profileRes.reason.status === 404
               ? 'none'
               : 'error',
-        jobsCount: jobsRes.status === 'fulfilled' ? jobsRes.value.length : null,
+        jobsCount: jobsRes.status === 'fulfilled' ? jobsRes.value.total : null,
         pendingCount:
           appsRes.status === 'fulfilled' ? appsRes.value.length : null,
         sourcesTotal:

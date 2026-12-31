@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api, ApiError } from '../api/client'
-import type { StoredJob } from '../api/types'
+import type { JobListResponse, StoredJobSummary } from '../api/types'
 import JobsPage from './JobsPage'
 
 vi.mock('../api/client', async (importOriginal) => {
@@ -21,7 +21,7 @@ function daysAgo(days: number): string {
   return new Date(Date.now() - days * 86_400_000).toISOString()
 }
 
-function makeJob(overrides: Partial<StoredJob> = {}): StoredJob {
+function makeJob(overrides: Partial<StoredJobSummary> = {}): StoredJobSummary {
   return {
     id: 1,
     segment: 'startup',
@@ -29,7 +29,6 @@ function makeJob(overrides: Partial<StoredJob> = {}): StoredJob {
     external_id: '1',
     company: 'Supabase',
     title: 'AI Platform Engineer',
-    description: '',
     canonical_url: 'https://example.com/jobs/1',
     location: {
       country: 'United States',
@@ -51,6 +50,21 @@ function makeJob(overrides: Partial<StoredJob> = {}): StoredJob {
   }
 }
 
+function listResponse(
+  items: StoredJobSummary[],
+  overrides: Partial<JobListResponse> = {},
+): JobListResponse {
+  return {
+    items,
+    total: items.length,
+    page: 1,
+    page_size: 50,
+    pages: items.length > 0 ? 1 : 0,
+    all_jobs_total: items.length,
+    ...overrides,
+  }
+}
+
 const SUPABASE = makeJob()
 const STRIPE = makeJob({
   id: 2,
@@ -59,9 +73,6 @@ const STRIPE = makeJob({
   segment: 'mnc',
   external_id: '2',
   canonical_url: 'https://example.com/jobs/2',
-  published_at: daysAgo(1),
-  first_seen_at: daysAgo(1),
-  last_seen_at: daysAgo(1),
 })
 
 function renderPage(initialEntry = '/') {
@@ -77,21 +88,29 @@ beforeEach(() => {
 })
 
 describe('JobsPage', () => {
-  it('renders discovered jobs newest first', async () => {
-    listJobsMock.mockResolvedValue([SUPABASE, STRIPE])
+  it('renders jobs returned by the API with the default 30-day window', async () => {
+    listJobsMock.mockResolvedValue(listResponse([STRIPE, SUPABASE]))
 
     renderPage()
 
     expect(await screen.findByText('Machine Learning Engineer')).toBeInTheDocument()
     expect(screen.getByText('AI Platform Engineer')).toBeInTheDocument()
     expect(screen.getByText('2 roles')).toBeInTheDocument()
-    expect(listJobsMock).toHaveBeenCalledWith(undefined)
+    expect(listJobsMock).toHaveBeenCalledWith({
+      segment: undefined,
+      q: undefined,
+      freshDays: 30,
+      page: 1,
+      pageSize: 50,
+    })
   })
 
-  it('refetches with the segment when a tab is clicked', async () => {
+  it('refetches server-side when a segment tab is clicked', async () => {
     const user = userEvent.setup()
-    listJobsMock.mockImplementation(async (segment?: string) =>
-      segment === 'mnc' ? [STRIPE] : [SUPABASE],
+    listJobsMock.mockImplementation(async (params) =>
+      params?.segment === 'mnc'
+        ? listResponse([STRIPE])
+        : listResponse([SUPABASE]),
     )
 
     renderPage()
@@ -99,51 +118,85 @@ describe('JobsPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'MNC' }))
 
-    await waitFor(() => expect(listJobsMock).toHaveBeenCalledWith('mnc'))
+    await waitFor(() =>
+      expect(listJobsMock).toHaveBeenCalledWith(
+        expect.objectContaining({ segment: 'mnc' }),
+      ),
+    )
     expect(await screen.findByText('Machine Learning Engineer')).toBeInTheDocument()
     expect(screen.queryByText('AI Platform Engineer')).not.toBeInTheDocument()
   })
 
   it('honors the segment from the URL on load', async () => {
-    listJobsMock.mockResolvedValue([SUPABASE])
+    listJobsMock.mockResolvedValue(listResponse([SUPABASE]))
 
     renderPage('/?segment=startup')
 
     expect(await screen.findByText('AI Platform Engineer')).toBeInTheDocument()
-    expect(listJobsMock).toHaveBeenCalledWith('startup')
+    expect(listJobsMock).toHaveBeenCalledWith(
+      expect.objectContaining({ segment: 'startup' }),
+    )
     expect(screen.getByRole('button', { name: 'Startup' })).toHaveAttribute(
       'aria-pressed',
       'true',
     )
   })
 
-  it('filters rows by the search box', async () => {
+  it('sends a debounced search query to the server', async () => {
     const user = userEvent.setup()
-    listJobsMock.mockResolvedValue([SUPABASE, STRIPE])
+    listJobsMock.mockImplementation(async (params) =>
+      params?.q === 'stripe' ? listResponse([STRIPE]) : listResponse([SUPABASE, STRIPE]),
+    )
 
     renderPage()
     expect(await screen.findByText('AI Platform Engineer')).toBeInTheDocument()
 
     await user.type(screen.getByLabelText(/search jobs/i), 'stripe')
 
+    await waitFor(() =>
+      expect(listJobsMock).toHaveBeenCalledWith(
+        expect.objectContaining({ q: 'stripe', page: 1 }),
+      ),
+    )
+    expect(await screen.findByText('Machine Learning Engineer')).toBeInTheDocument()
     expect(screen.queryByText('AI Platform Engineer')).not.toBeInTheDocument()
-    expect(screen.getByText('Machine Learning Engineer')).toBeInTheDocument()
     expect(screen.getByText('1 role')).toBeInTheDocument()
   })
 
-  it('shows an empty state when no jobs exist', async () => {
-    listJobsMock.mockResolvedValue([])
+  it('shows an empty state when no jobs exist at all', async () => {
+    listJobsMock.mockResolvedValue(
+      listResponse([], { all_jobs_total: 0 }),
+    )
 
     renderPage()
 
     expect(await screen.findByText('No jobs discovered yet')).toBeInTheDocument()
   })
 
+  it('distinguishes filtered-empty from no-jobs and clears filters', async () => {
+    const user = userEvent.setup()
+    listJobsMock.mockResolvedValue(
+      listResponse([], { all_jobs_total: 12 }),
+    )
+
+    renderPage('/?segment=mnc')
+
+    expect(await screen.findByText('No jobs match your filters')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }))
+
+    await waitFor(() =>
+      expect(listJobsMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ segment: undefined, freshDays: undefined }),
+      ),
+    )
+  })
+
   it('shows the error and retries successfully', async () => {
     const user = userEvent.setup()
     listJobsMock
       .mockRejectedValueOnce(new ApiError(0, 'Could not reach the CareerOS API.'))
-      .mockResolvedValue([SUPABASE])
+      .mockResolvedValue(listResponse([SUPABASE]))
 
     renderPage()
 
@@ -157,40 +210,62 @@ describe('JobsPage', () => {
     expect(listJobsMock).toHaveBeenCalledTimes(2)
   })
 
-  it('hides jobs older than 30 days by default', async () => {
+  it('requests an unbounded window when freshness is set to Any time', async () => {
     const user = userEvent.setup()
-    const old = makeJob({
-      id: 3,
-      title: 'Legacy Platform Role',
-      published_at: daysAgo(60),
-      first_seen_at: daysAgo(60),
-      last_seen_at: daysAgo(60),
-    })
-    listJobsMock.mockResolvedValue([SUPABASE, old])
+    listJobsMock.mockResolvedValue(listResponse([SUPABASE]))
 
     renderPage()
-
     expect(await screen.findByText('AI Platform Engineer')).toBeInTheDocument()
-    expect(screen.queryByText('Legacy Platform Role')).not.toBeInTheDocument()
 
     await user.selectOptions(screen.getByLabelText(/freshness/i), 'all')
 
-    expect(await screen.findByText('Legacy Platform Role')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(listJobsMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ freshDays: undefined }),
+      ),
+    )
   })
 
   it('honors the fresh=7 URL filter', async () => {
-    const tenDaysOld = makeJob({
-      id: 4,
-      title: 'Recent-ish Role',
-      published_at: daysAgo(10),
-      first_seen_at: daysAgo(10),
-      last_seen_at: daysAgo(10),
-    })
-    listJobsMock.mockResolvedValue([SUPABASE, tenDaysOld])
+    listJobsMock.mockResolvedValue(listResponse([SUPABASE]))
 
     renderPage('/?fresh=7')
 
     expect(await screen.findByText('AI Platform Engineer')).toBeInTheDocument()
-    expect(screen.queryByText('Recent-ish Role')).not.toBeInTheDocument()
+    expect(listJobsMock).toHaveBeenCalledWith(
+      expect.objectContaining({ freshDays: 7 }),
+    )
+  })
+
+  it('paginates using server-provided page counts', async () => {
+    const user = userEvent.setup()
+    listJobsMock.mockImplementation(async (params) =>
+      params?.page === 2
+        ? listResponse([makeJob({ id: 3, title: 'Second Page Role' })], {
+            page: 2,
+            pages: 3,
+            total: 120,
+            all_jobs_total: 120,
+          })
+        : listResponse([SUPABASE], {
+            page: 1,
+            pages: 3,
+            total: 120,
+            all_jobs_total: 120,
+          }),
+    )
+
+    renderPage()
+
+    expect(await screen.findByText('AI Platform Engineer')).toBeInTheDocument()
+    expect(screen.getByText('Page 1 of 3')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+
+    expect(await screen.findByText('Second Page Role')).toBeInTheDocument()
+    expect(screen.getByText('Page 2 of 3')).toBeInTheDocument()
+    expect(listJobsMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ page: 2 }),
+    )
   })
 })

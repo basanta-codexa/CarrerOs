@@ -196,9 +196,13 @@ def test_jobs_can_be_filtered_by_source_segment(tmp_path) -> None:
         repo.add(_job("ashby:tiny", "2", "Tiny AI", "Applied AI Engineer"))
     client = TestClient(app)
 
-    all_jobs = client.get("/api/v1/jobs").json()
-    startup_jobs = client.get("/api/v1/jobs", params={"segment": "startup"}).json()
-    top_jobs = client.get("/api/v1/jobs", params={"segment": "top_company"}).json()
+    all_jobs = client.get("/api/v1/jobs").json()["items"]
+    startup_jobs = client.get("/api/v1/jobs", params={"segment": "startup"}).json()[
+        "items"
+    ]
+    top_jobs = client.get("/api/v1/jobs", params={"segment": "top_company"}).json()[
+        "items"
+    ]
 
     assert {job["company"]: job["segment"] for job in all_jobs} == {
         "BigCo": "top_company",
@@ -256,5 +260,5 @@ def test_discover_filters_sources_by_segment(tmp_path, monkeypatch) -> None:
     names = [stat["source_name"] for stat in response.json()["per_source"]]
     assert names == ["fixture"]
     assert response.json()["new"] == 1
-    stored = client.get("/api/v1/jobs", params={"segment": "startup"}).json()
+    stored = client.get("/api/v1/jobs", params={"segment": "startup"}).json()["items"]
     assert [job["company"] for job in stored] == ["ashby:tiny"]

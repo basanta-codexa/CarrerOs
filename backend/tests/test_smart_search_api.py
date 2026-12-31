@@ -151,12 +151,13 @@ def test_smart_search_fallback_seeds_and_searches_all_segments(
     assert len(body["per_source"]) == total_sources
     assert {row["segment"] for row in body["per_source"]} == set(ALL_SEGMENTS)
 
-    stored = client.get("/api/v1/jobs").json()
-    assert len(stored) == total_sources
+    stored = client.get("/api/v1/jobs", params={"page_size": 100}).json()
+    assert stored["total"] == total_sources
+    assert len(stored["items"]) == total_sources
     service_jobs = client.get(
         "/api/v1/jobs", params={"segment": "service_based"}
     ).json()
-    assert len(service_jobs) == len(SERVICE_BASED_CATALOG)
+    assert service_jobs["total"] == len(SERVICE_BASED_CATALOG)
 
 
 def test_smart_search_uses_groq_planned_titles(

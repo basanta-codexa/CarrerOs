@@ -57,7 +57,7 @@ def test_api_routes_take_precedence_over_frontend(tmp_path, dist_dir) -> None:
 
     jobs = client.get("/api/v1/jobs")
     assert jobs.status_code == 200
-    assert jobs.json() == []
+    assert jobs.json()["items"] == []
 
 
 def test_api_error_details_preserved_with_frontend_mounted(tmp_path, dist_dir) -> None:
