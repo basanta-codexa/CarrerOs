@@ -78,3 +78,77 @@ def test_confirm_profile_saves_confirmed_version(tmp_path) -> None:
     reloaded = client.get("/api/v1/profile").json()
     assert reloaded["profile_version"] == 2
     assert reloaded["skills"][0]["verification_status"] == "candidate_confirmed"
+    assert reloaded["field_verification"]["full_name"] == "candidate_confirmed"
+
+
+def test_review_single_claim_and_preserve_original_version(tmp_path) -> None:
+    client = _make_client(tmp_path)
+    _seed(client)
+
+    response = client.patch(
+        "/api/v1/profile/claims/skills/0",
+        json={"action": "reject"},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["profile_version"] == 2
+    assert body["skills"][0]["verification_status"] == "rejected"
+    assert body["skills"][1]["verification_status"] == "extracted_unreviewed"
+    assert body["field_verification"] == {}
+
+    history = client.get("/api/v1/profile").json()
+    assert history["profile_version"] == 2
+
+
+def test_review_claim_correct_and_validate(tmp_path) -> None:
+    client = _make_client(tmp_path)
+    _seed(client)
+
+    corrected = client.patch(
+        "/api/v1/profile/claims/skills/0",
+        json={"action": "correct", "updates": {"canonical_name": "Python 3"}},
+    )
+    assert corrected.status_code == 200
+    assert corrected.json()["skills"][0]["canonical_name"] == "Python 3"
+    assert corrected.json()["skills"][0]["verification_status"] == "candidate_corrected"
+    assert (
+        client.patch(
+            "/api/v1/profile/claims/skills/99", json={"action": "confirm"}
+        ).status_code
+        == 404
+    )
+    assert (
+        client.patch(
+            "/api/v1/profile/claims/skills/0",
+            json={"action": "correct", "updates": {"canonical_name": ""}},
+        ).status_code
+        == 422
+    )
+
+
+def test_review_profile_field_actions(tmp_path) -> None:
+    client = _make_client(tmp_path)
+    _seed(client)
+
+    confirmed = client.patch(
+        "/api/v1/profile/fields/full_name", json={"action": "confirm"}
+    )
+    assert confirmed.status_code == 200
+    assert confirmed.json()["field_verification"]["full_name"] == "candidate_confirmed"
+
+    corrected = client.patch(
+        "/api/v1/profile/fields/summary",
+        json={"action": "correct", "value": "Data engineer."},
+    )
+    assert corrected.status_code == 200
+    assert corrected.json()["summary"] == "Data engineer."
+    assert corrected.json()["field_verification"]["summary"] == "candidate_corrected"
+    rejected = client.patch("/api/v1/profile/fields/email", json={"action": "reject"})
+    assert rejected.json()["field_verification"]["email"] == "rejected"
+    assert (
+        client.patch(
+            "/api/v1/profile/fields/unknown", json={"action": "confirm"}
+        ).status_code
+        == 422
+    )

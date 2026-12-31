@@ -99,4 +99,8 @@ class CandidateProfile(BaseModel):
     education: list[Education] = Field(default_factory=list)
     experiences: list[Experience] = Field(default_factory=list)
     evidence_records: list[EvidenceRecord] = Field(default_factory=list)
+    # Review decisions for scalar profile fields (full_name, summary, ...).
+    # Missing entries are treated as extracted_unreviewed, which keeps old
+    # stored profiles safe until the candidate reviews them.
+    field_verification: dict[str, VerificationStatus] = Field(default_factory=dict)
     profile_version: int = Field(default=1, ge=1)

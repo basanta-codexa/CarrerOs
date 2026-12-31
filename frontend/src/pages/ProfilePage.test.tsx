@@ -13,7 +13,8 @@ vi.mock('../api/client', async (importOriginal) => {
     api: {
       ...actual.api,
       getProfile: vi.fn(),
-      confirmProfile: vi.fn(),
+      reviewClaim: vi.fn(),
+      reviewField: vi.fn(),
       listResumes: vi.fn(),
       uploadResume: vi.fn(),
     },
@@ -21,7 +22,8 @@ vi.mock('../api/client', async (importOriginal) => {
 })
 
 const getProfileMock = vi.mocked(api.getProfile)
-const confirmProfileMock = vi.mocked(api.confirmProfile)
+const reviewClaimMock = vi.mocked(api.reviewClaim)
+const reviewFieldMock = vi.mocked(api.reviewField)
 const listResumesMock = vi.mocked(api.listResumes)
 const uploadResumeMock = vi.mocked(api.uploadResume)
 
@@ -56,6 +58,7 @@ function makeProfile(
     education: [],
     experiences: [],
     evidence_records: [],
+    field_verification: {},
     profile_version: 1,
     ...overrides,
   }
@@ -63,7 +66,8 @@ function makeProfile(
 
 beforeEach(() => {
   getProfileMock.mockReset()
-  confirmProfileMock.mockReset()
+  reviewClaimMock.mockReset()
+  reviewFieldMock.mockReset()
   listResumesMock.mockReset()
   uploadResumeMock.mockReset()
   listResumesMock.mockResolvedValue([])
@@ -81,12 +85,19 @@ describe('ProfilePage', () => {
     expect(screen.getByRole('button', { name: 'Browse files' })).toBeInTheDocument()
   })
 
-  it('confirms unreviewed claims and clears the banner', async () => {
+  it('confirms or rejects individual claims', async () => {
     const user = userEvent.setup()
     getProfileMock.mockResolvedValue(makeProfile())
-    confirmProfileMock.mockResolvedValue(
+    reviewClaimMock.mockResolvedValue(
       makeProfile({
         profile_version: 2,
+        field_verification: {
+          full_name: 'candidate_confirmed',
+          email: 'candidate_confirmed',
+          location: 'candidate_confirmed',
+          summary: 'candidate_confirmed',
+          experience_level: 'candidate_confirmed',
+        },
         skills: [
           makeSkill('Python', 'candidate_confirmed'),
           makeSkill('SQL', 'candidate_confirmed'),
@@ -96,17 +107,57 @@ describe('ProfilePage', () => {
 
     render(<ProfilePage />)
 
-    expect(await screen.findByText(/1 claim is still unreviewed/)).toBeInTheDocument()
+    expect(
+      await screen.findByText(/claims are still unreviewed/),
+    ).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Confirm profile' }))
+    const skillSection = screen.getByRole('region', { name: 'Skills' })
+    const confirmButtons = Array.from(
+      skillSection.querySelectorAll('button'),
+    ).filter((button) => button.textContent === 'Confirm')
+    await user.click(confirmButtons[0])
 
-    await waitFor(() => expect(confirmProfileMock).toHaveBeenCalledTimes(1))
-    expect(await screen.findByText(/Profile v2 confirmed/)).toBeInTheDocument()
+    await waitFor(() =>
+      expect(reviewClaimMock).toHaveBeenCalledWith('skills', 0, {
+        action: 'confirm',
+      }),
+    )
+    expect(
+      await screen.findByText(/Profile v2 saved: claim confirmed/),
+    ).toBeInTheDocument()
     await waitFor(() =>
       expect(screen.queryByText(/still unreviewed/)).not.toBeInTheDocument(),
     )
     expect(screen.getByText('Python')).toBeInTheDocument()
     expect(screen.getByText('SQL')).toBeInTheDocument()
+  })
+
+  it('reviews a scalar profile field individually', async () => {
+    const user = userEvent.setup()
+    getProfileMock.mockResolvedValue(makeProfile())
+    reviewFieldMock.mockResolvedValue(
+      makeProfile({
+        profile_version: 2,
+        field_verification: { full_name: 'candidate_confirmed' },
+      }),
+    )
+
+    render(<ProfilePage />)
+    await screen.findByText('Profile summary')
+
+    const summarySection = screen.getByRole('region', {
+      name: 'Profile summary',
+    })
+    const rejectButtons = Array.from(
+      summarySection.querySelectorAll('button'),
+    ).filter((button) => button.textContent === 'Reject')
+    await user.click(rejectButtons[0])
+
+    await waitFor(() =>
+      expect(reviewFieldMock).toHaveBeenCalledWith('full_name', {
+        action: 'reject',
+      }),
+    )
   })
 
   it('uploads a resume and shows the extracted draft', async () => {

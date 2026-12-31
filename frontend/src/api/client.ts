@@ -127,6 +127,28 @@ export const api = {
       body: JSON.stringify({}),
     })
   },
+  reviewClaim(
+    collection: string,
+    index: number,
+    payload: {
+      action: 'confirm' | 'reject' | 'correct'
+      updates?: Record<string, unknown>
+    },
+  ): Promise<CandidateProfile> {
+    return request<CandidateProfile>(
+      `/api/v1/profile/claims/${collection}/${index}`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+    )
+  },
+  reviewField(
+    field: string,
+    payload: { action: 'confirm' | 'reject' | 'correct'; value?: unknown },
+  ): Promise<CandidateProfile> {
+    return request<CandidateProfile>(`/api/v1/profile/fields/${field}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    })
+  },
   listResumes(): Promise<ResumeSummary[]> {
     return request<ResumeSummary[]>('/api/v1/resumes')
   },

@@ -252,6 +252,7 @@ export interface CandidateProfile {
   education: Education[]
   experiences: Experience[]
   evidence_records: EvidenceRecord[]
+  field_verification: Record<string, VerificationStatus>
   profile_version: number
 }
 

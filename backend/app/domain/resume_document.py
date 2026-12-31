@@ -11,7 +11,7 @@ from pydantic import BaseModel
 
 from app.domain.candidate import CandidateProfile, Education
 from app.domain.tailoring import BulletKind, TailoringResult
-from app.domain.verification import is_approved
+from app.domain.verification import is_approved, is_field_approved
 
 
 class FactualityError(ValueError):
@@ -33,12 +33,17 @@ def render_resume(
             "refusing to render a resume with unresolved factuality issues"
         )
 
+    if not is_field_approved(profile, "full_name"):
+        raise FactualityError(
+            "refusing to render a resume until the candidate name is confirmed"
+        )
+
     lines: list[str] = [f"# {profile.full_name}", ""]
     contact = _contact_line(profile)
     if contact:
         lines.extend([contact, ""])
 
-    if profile.summary:
+    if profile.summary and is_field_approved(profile, "summary"):
         lines.extend(["## Summary", profile.summary.strip(), ""])
 
     if tailoring.skills_line:
@@ -85,16 +90,15 @@ def render_resume(
 
 
 def _contact_line(profile: CandidateProfile) -> str:
-    parts = [
-        part
-        for part in (
-            str(profile.email) if profile.email else None,
-            profile.phone,
-            profile.location,
-            *(str(link) for link in profile.professional_links),
-        )
-        if part
-    ]
+    parts: list[str] = []
+    if is_field_approved(profile, "email") and profile.email:
+        parts.append(str(profile.email))
+    if is_field_approved(profile, "phone") and profile.phone:
+        parts.append(profile.phone)
+    if is_field_approved(profile, "location") and profile.location:
+        parts.append(profile.location)
+    if is_field_approved(profile, "professional_links"):
+        parts.extend(str(link) for link in profile.professional_links)
     return " | ".join(parts)
 
 

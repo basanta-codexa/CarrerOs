@@ -171,6 +171,10 @@ def test_tailor_endpoint_returns_resume_and_factuality(tmp_path) -> None:
             CandidateProfile(
                 full_name="Basanta Example",
                 email="basanta@example.com",
+                field_verification={
+                    "full_name": confirmed,
+                    "email": confirmed,
+                },
                 skills=[Skill(canonical_name="Python", verification_status=confirmed)],
                 projects=[
                     Project(

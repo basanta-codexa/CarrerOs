@@ -41,6 +41,7 @@ function makeProfile(
     education: [],
     experiences: [],
     evidence_records: [],
+    field_verification: {},
     profile_version: 3,
     ...overrides,
   }

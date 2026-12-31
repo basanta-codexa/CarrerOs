@@ -1286,6 +1286,28 @@ details summary {
   }
 }
 
+.claim-actions {
+  margin-top: 6px;
+  align-items: center;
+  gap: 6px;
+}
+
+.claim-editor {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.claim-editor-field {
+  display: grid;
+  gap: 4px;
+}
+
+.claim-editor input,
+.claim-editor textarea {
+  width: 100%;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .skeleton-row {
     animation: none;

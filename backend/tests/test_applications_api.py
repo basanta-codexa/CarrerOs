@@ -51,6 +51,7 @@ def _app(tmp_path, *, with_profile: bool = True):
             CandidateProfileRepository(session).save(
                 CandidateProfile(
                     full_name="Basanta Example",
+                    field_verification={"full_name": CONFIRMED},
                     skills=[
                         Skill(canonical_name="Python", verification_status=CONFIRMED)
                     ],
@@ -104,6 +105,7 @@ def test_profile_update_produces_new_application_version(tmp_path) -> None:
         CandidateProfileRepository(session).save(
             CandidateProfile(
                 full_name="Basanta Example",
+                field_verification={"full_name": CONFIRMED},
                 skills=[Skill(canonical_name="Python", verification_status=CONFIRMED)],
                 projects=[
                     Project(

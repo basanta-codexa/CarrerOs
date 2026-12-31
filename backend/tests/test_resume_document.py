@@ -27,6 +27,13 @@ def _profile() -> CandidateProfile:
         location="India",
         summary="ML engineer focused on computer vision.",
         experience_level="fresher",
+        field_verification={
+            "full_name": CONFIRMED,
+            "email": CONFIRMED,
+            "location": CONFIRMED,
+            "summary": CONFIRMED,
+            "experience_level": CONFIRMED,
+        },
         skills=[Skill(canonical_name="Python", verification_status=CONFIRMED)],
         projects=[
             Project(
@@ -132,3 +139,42 @@ def test_render_refuses_failed_factuality() -> None:
 
 def test_rendering_is_deterministic() -> None:
     assert _render() == _render()
+
+
+def test_unreviewed_profile_fields_never_reach_the_document() -> None:
+    profile = _profile().model_copy(
+        update={"field_verification": {"full_name": CONFIRMED}}
+    )
+    tailoring = build_tailoring(profile, _job())
+    markdown = render_resume(profile, tailoring).markdown
+
+    assert "ML engineer focused on computer vision." not in markdown
+    assert "basanta@example.com" not in markdown
+    assert "India" not in markdown
+
+
+def test_rejected_profile_fields_never_reach_the_document() -> None:
+    profile = _profile().model_copy(
+        update={
+            "field_verification": {
+                "full_name": CONFIRMED,
+                "email": VerificationStatus.REJECTED,
+                "location": CONFIRMED,
+                "summary": VerificationStatus.REJECTED,
+            }
+        }
+    )
+    tailoring = build_tailoring(profile, _job())
+    markdown = render_resume(profile, tailoring).markdown
+
+    assert "ML engineer focused on computer vision." not in markdown
+    assert "basanta@example.com" not in markdown
+    assert "India" in markdown
+
+
+def test_render_refuses_unconfirmed_name() -> None:
+    profile = _profile().model_copy(update={"field_verification": {}})
+    tailoring = build_tailoring(profile, _job())
+
+    with pytest.raises(FactualityError, match="name is confirmed"):
+        render_resume(profile, tailoring)
