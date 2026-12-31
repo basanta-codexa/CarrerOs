@@ -148,6 +148,23 @@ npm run build
 Both suites run in GitHub Actions on every push and pull request
 (`.github/workflows/ci.yml`).
 
+### Database changes
+
+The schema is managed with Alembic; migrations live in `backend/migrations/versions/`.
+The app brings the database to the latest revision on startup, so normal use needs
+no manual steps. Older databases created before Alembic existed are detected by
+their tables and stamped with the baseline revision (`0001`) before upgrading.
+
+To change a model, generate a migration from `backend/`:
+
+```powershell
+alembic revision --autogenerate -m "what changed" --rev-id 0002
+```
+
+Read the generated file before keeping it — autogenerate misses renames and data
+backfills. Then run the tests; `test_migrations.py` checks fresh, legacy, and
+repeat startups.
+
 ## Layout
 
 ```text
@@ -165,6 +182,7 @@ frontend/src/
   lib/          labels and date formatting
   pages/        Home, Profile, Search, Jobs, Job detail, Applications
   *.test.tsx    tests, next to the code they cover
+backend/migrations/  Alembic environment and versioned schema migrations
 backend/tests/  pytest suite
 ```
 
