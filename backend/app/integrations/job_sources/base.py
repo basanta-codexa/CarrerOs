@@ -33,3 +33,12 @@ class JobSource(ABC):
     @abstractmethod
     def search(self, query: SearchQuery) -> list[JobListing]:
         """Return listings matching the query."""
+
+    def open_external_ids(self) -> set[str] | None:
+        """Return external ids of every posting currently open on the source.
+
+        Used to mark stored jobs that dropped off the board as possibly
+        closed. Returning None (the default) means the source cannot
+        enumerate its full board, so callers must not infer closures.
+        """
+        return None

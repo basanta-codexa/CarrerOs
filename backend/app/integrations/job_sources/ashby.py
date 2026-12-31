@@ -61,6 +61,28 @@ class AshbyJobSource(JobSource):
         )
 
     def search(self, query: SearchQuery) -> list[JobListing]:
+        payload = self._fetch_board()
+        return filter_listings(
+            parse_ashby_jobs(payload, self._board_name, company_name=self._company),
+            query,
+        )
+
+    def open_external_ids(self) -> set[str]:
+        payload = self._fetch_board()
+        if not isinstance(payload, dict) or not isinstance(payload.get("jobs"), list):
+            raise JobSourceParseError("ashby payload is missing a 'jobs' list")
+        ids: set[str] = set()
+        for raw in payload["jobs"]:
+            if not isinstance(raw, dict) or raw.get("isListed") is False:
+                continue
+            value = raw.get("id")
+            if isinstance(value, str) and value.strip():
+                ids.add(value.strip())
+            elif isinstance(value, (int, float)):
+                ids.add(str(value))
+        return ids
+
+    def _fetch_board(self) -> object:
         try:
             response = self._client.get(f"{_API_BASE}/{self._board_name}")
         except httpx.HTTPError as exc:
@@ -68,13 +90,9 @@ class AshbyJobSource(JobSource):
         if response.status_code >= 400:
             raise JobSourceFetchError(f"ashby returned HTTP {response.status_code}")
         try:
-            payload = response.json()
+            return response.json()
         except ValueError as exc:
             raise JobSourceParseError("ashby response was not JSON") from exc
-        return filter_listings(
-            parse_ashby_jobs(payload, self._board_name, company_name=self._company),
-            query,
-        )
 
 
 def parse_ashby_jobs(

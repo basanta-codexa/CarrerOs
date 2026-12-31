@@ -90,3 +90,11 @@ def test_company_name_override_replaces_site_in_listings() -> None:
 
     assert listings
     assert all(listing.company == "Acme, Inc." for listing in listings)
+
+
+def test_open_external_ids_returns_every_posting_id() -> None:
+    source = LeverJobSource(
+        "acme", client=_client([{"id": "abc-123"}, {"id": "def-456"}, {}])
+    )
+
+    assert source.open_external_ids() == {"abc-123", "def-456"}

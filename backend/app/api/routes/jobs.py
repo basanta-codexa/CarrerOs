@@ -49,6 +49,7 @@ class SourceStatsOut(BaseModel):
     fetched: int
     new: int
     existing: int
+    closed: int
     duplicates_within_run: int
     error: str | None = None
 
@@ -58,6 +59,7 @@ class DiscoverResponse(BaseModel):
     fetched: int
     new: int
     existing: int
+    closed: int
     errors: int
     per_source: list[SourceStatsOut]
 
@@ -215,6 +217,7 @@ class SmartSourceStatsOut(BaseModel):
     fetched: int
     new: int
     existing: int
+    closed: int
     duplicates_within_run: int
     error: str | None = None
 
@@ -233,6 +236,7 @@ class SmartSearchResponse(BaseModel):
     fetched: int
     new: int
     existing: int
+    closed: int
     errors: int
     per_source: list[SmartSourceStatsOut]
 
@@ -287,6 +291,7 @@ def smart_search_jobs(
         fetched=report.fetched,
         new=report.new,
         existing=report.existing,
+        closed=report.closed,
         errors=report.errors,
         per_source=[
             SmartSourceStatsOut(
@@ -295,6 +300,7 @@ def smart_search_jobs(
                 fetched=stats.fetched,
                 new=stats.new,
                 existing=stats.existing,
+                closed=stats.closed,
                 duplicates_within_run=stats.duplicates_within_run,
                 error=stats.error,
             )
@@ -334,6 +340,7 @@ def discover_jobs(request: DiscoverRequest, session: SessionDep) -> DiscoverResp
         fetched=report.fetched,
         new=report.new,
         existing=report.existing,
+        closed=report.closed,
         errors=report.errors,
         per_source=[
             SourceStatsOut(
@@ -341,6 +348,7 @@ def discover_jobs(request: DiscoverRequest, session: SessionDep) -> DiscoverResp
                 fetched=stats.fetched,
                 new=stats.new,
                 existing=stats.existing,
+                closed=stats.closed,
                 duplicates_within_run=stats.duplicates_within_run,
                 error=stats.error,
             )

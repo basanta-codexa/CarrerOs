@@ -292,6 +292,7 @@ export interface SmartSourceStats {
   fetched: number
   new: number
   existing: number
+  closed: number
   duplicates_within_run: number
   error: string | null
 }
@@ -310,6 +311,7 @@ export interface SmartSearchResponse {
   fetched: number
   new: number
   existing: number
+  closed: number
   errors: number
   per_source: SmartSourceStats[]
 }

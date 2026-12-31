@@ -120,6 +120,37 @@ class SmartRecruitersJobSource(JobSource):
                 break
         return matches
 
+    def open_external_ids(self) -> set[str]:
+        ids: set[str] = set()
+        offset = 0
+        while offset < _MAX_POSTINGS:
+            payload = self._fetch_json(
+                f"{_API_BASE}/{self._company_id}/postings",
+                params={"limit": _PAGE_SIZE, "offset": offset},
+            )
+            if not isinstance(payload, dict) or not isinstance(
+                payload.get("content"), list
+            ):
+                raise JobSourceParseError(
+                    "smartrecruiters payload is missing a 'content' list"
+                )
+            content = payload["content"]
+            if not content:
+                break
+            for summary in content:
+                if not isinstance(summary, dict) or not _is_open_posting(summary):
+                    continue
+                posting_id = summary.get("id")
+                if posting_id is not None:
+                    ids.add(str(posting_id))
+            total = payload.get("totalFound")
+            offset += len(content)
+            if len(content) < _PAGE_SIZE:
+                break
+            if isinstance(total, int) and offset >= total:
+                break
+        return ids
+
     def _fetch_detail(self, posting_id: object) -> dict[str, Any] | None:
         url = f"{_API_BASE}/{self._company_id}/postings/{posting_id}"
         try:

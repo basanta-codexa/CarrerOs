@@ -153,6 +153,11 @@ class JobRepository:
     def get(self, job_id: int) -> JobRecord | None:
         return self._session.get(JobRecord, job_id)
 
+    def list_by_source(self, source: str) -> list[JobRecord]:
+        return list(
+            self._session.scalars(select(JobRecord).where(JobRecord.source == source))
+        )
+
     def find_by_canonical_url(self, canonical_url: str) -> JobRecord | None:
         return self._session.scalars(
             select(JobRecord).where(JobRecord.canonical_url == canonical_url)

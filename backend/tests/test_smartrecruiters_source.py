@@ -163,6 +163,31 @@ def test_parse_accepts_public_visibility_case_insensitively() -> None:
     assert parse_smartrecruiters_posting(public, "endava") is not None
 
 
+def test_open_external_ids_returns_only_active_public_summaries() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/v1/companies/endava/postings"
+        return httpx.Response(
+            200,
+            json={
+                "totalFound": 4,
+                "limit": 100,
+                "offset": 0,
+                "content": [
+                    {"id": "1", "visibility": "PUBLIC"},
+                    {"id": "2", "active": False},
+                    {"id": "3", "visibility": "PRIVATE"},
+                    {"id": "4"},
+                ],
+            },
+        )
+
+    source = SmartRecruitersJobSource(
+        "endava", client=httpx.Client(transport=httpx.MockTransport(handler))
+    )
+
+    assert source.open_external_ids() == {"1", "4"}
+
+
 def test_search_skips_closed_summaries_without_fetching_details() -> None:
     seen: list[str] = []
 

@@ -60,6 +60,28 @@ class LeverJobSource(JobSource):
         )
 
     def search(self, query: SearchQuery) -> list[JobListing]:
+        payload = self._fetch_postings()
+        return filter_listings(
+            parse_lever_postings(payload, self._site, company_name=self._company),
+            query,
+        )
+
+    def open_external_ids(self) -> set[str]:
+        payload = self._fetch_postings()
+        if not isinstance(payload, list):
+            raise JobSourceParseError("lever payload was not a list of postings")
+        ids: set[str] = set()
+        for raw in payload:
+            if not isinstance(raw, dict):
+                continue
+            value = raw.get("id")
+            if isinstance(value, str) and value.strip():
+                ids.add(value.strip())
+            elif isinstance(value, (int, float)):
+                ids.add(str(value))
+        return ids
+
+    def _fetch_postings(self) -> object:
         try:
             response = self._client.get(
                 f"{_API_BASE}/{self._site}", params={"mode": "json"}
@@ -69,13 +91,9 @@ class LeverJobSource(JobSource):
         if response.status_code >= 400:
             raise JobSourceFetchError(f"lever returned HTTP {response.status_code}")
         try:
-            payload = response.json()
+            return response.json()
         except ValueError as exc:
             raise JobSourceParseError("lever response was not JSON") from exc
-        return filter_listings(
-            parse_lever_postings(payload, self._site, company_name=self._company),
-            query,
-        )
 
 
 def parse_lever_postings(

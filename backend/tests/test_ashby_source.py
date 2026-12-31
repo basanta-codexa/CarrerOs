@@ -98,3 +98,13 @@ def test_company_name_override_replaces_board_in_listings() -> None:
 
     assert listings
     assert all(listing.company == "Acme, Inc." for listing in listings)
+
+
+def test_open_external_ids_skips_unlisted_jobs() -> None:
+    source = AshbyJobSource("acme", client=_client(PAYLOAD))
+
+    ids = source.open_external_ids()
+
+    assert "job-1" in ids
+    assert "job-2" in ids
+    assert "job-3" not in ids

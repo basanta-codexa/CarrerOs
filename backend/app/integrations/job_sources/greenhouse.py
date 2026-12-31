@@ -48,10 +48,31 @@ class GreenhouseJobSource(JobSource):
         )
 
     def search(self, query: SearchQuery) -> list[JobListing]:
+        payload = self._fetch_board(content=True)
+        listings = parse_greenhouse_jobs(
+            payload, self._board_token, company_name=self._company
+        )
+        return filter_listings(listings, query)
+
+    def open_external_ids(self) -> set[str]:
+        payload = self._fetch_board(content=False)
+        jobs = payload.get("jobs")
+        if not isinstance(jobs, list):
+            raise JobSourceParseError("greenhouse payload is missing a 'jobs' list")
+        ids: set[str] = set()
+        for raw in jobs:
+            if not isinstance(raw, dict):
+                continue
+            value = raw.get("id")
+            if isinstance(value, (int, float)):
+                ids.add(str(value))
+        return ids
+
+    def _fetch_board(self, *, content: bool) -> dict[str, Any]:
         try:
             response = self._client.get(
                 f"{_API_BASE}/{self._board_token}/jobs",
-                params={"content": "true"},
+                params={"content": "true" if content else "false"},
             )
         except httpx.HTTPError as exc:
             raise JobSourceFetchError(f"greenhouse request failed: {exc}") from exc
@@ -63,10 +84,9 @@ class GreenhouseJobSource(JobSource):
             payload = response.json()
         except ValueError as exc:
             raise JobSourceParseError("greenhouse response was not JSON") from exc
-        listings = parse_greenhouse_jobs(
-            payload, self._board_token, company_name=self._company
-        )
-        return filter_listings(listings, query)
+        if not isinstance(payload, dict):
+            raise JobSourceParseError("greenhouse payload was not an object")
+        return payload
 
 
 def parse_greenhouse_jobs(

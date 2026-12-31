@@ -105,3 +105,21 @@ def test_company_name_override_replaces_token_in_listings() -> None:
     assert listings
     assert all(listing.company == "Acme, Inc." for listing in listings)
     assert parse_greenhouse_jobs(PAYLOAD, "acme")[0].company == "acme"
+
+
+def test_open_external_ids_fetches_ids_without_content() -> None:
+    seen: dict[str, str] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.update(dict(request.url.params))
+        return httpx.Response(
+            200,
+            json={"jobs": [{"id": 101}, {"id": 102}, {"id": "not-an-id"}]},
+        )
+
+    source = GreenhouseJobSource(
+        "acme", client=httpx.Client(transport=httpx.MockTransport(handler))
+    )
+
+    assert source.open_external_ids() == {"101", "102"}
+    assert seen["content"] == "false"

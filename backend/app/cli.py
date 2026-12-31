@@ -134,6 +134,7 @@ def result_to_dict(result: SmartSearchResult) -> dict[str, Any]:
         "fetched": report.fetched,
         "new": report.new,
         "existing": report.existing,
+        "closed": report.closed,
         "errors": report.errors,
         "per_source": [
             {
@@ -142,6 +143,7 @@ def result_to_dict(result: SmartSearchResult) -> dict[str, Any]:
                 "fetched": stats.fetched,
                 "new": stats.new,
                 "existing": stats.existing,
+                "closed": stats.closed,
                 "duplicates_within_run": stats.duplicates_within_run,
                 "error": stats.error,
             }
@@ -167,7 +169,8 @@ def format_summary(result: SmartSearchResult) -> str:
         ),
         (
             f"discovery: fetched={data['fetched']} new={data['new']} "
-            f"existing={data['existing']} errors={data['errors']}"
+            f"existing={data['existing']} closed={data['closed']} "
+            f"errors={data['errors']}"
         ),
     ]
     per_segment: dict[str, dict[str, int]] = {}

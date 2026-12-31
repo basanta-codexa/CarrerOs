@@ -21,6 +21,7 @@ class SourceDiscoveryStats:
     fetched: int = 0
     new: int = 0
     existing: int = 0
+    closed: int = 0
     duplicates_within_run: int = 0
     error: str | None = None
 
@@ -41,6 +42,10 @@ class DiscoveryReport:
     @property
     def existing(self) -> int:
         return sum(stats.existing for stats in self.per_source)
+
+    @property
+    def closed(self) -> int:
+        return sum(stats.closed for stats in self.per_source)
 
     @property
     def errors(self) -> int:
@@ -95,14 +100,50 @@ class DiscoveryService:
             else:
                 existing_count += 1
         self._session.flush()
+        closed_count = self._reconcile_closed(source)
         self._registry.record_success(name, fetched_count=len(listings))
         return SourceDiscoveryStats(
             source_name=name,
             fetched=len(listings),
             new=new_count,
             existing=existing_count,
+            closed=closed_count,
             duplicates_within_run=len(duplicates),
         )
+
+    def _reconcile_closed(self, source: JobSource) -> int:
+        """Mark stored postings missing from the board's open set as closed.
+
+        Only sources that can enumerate their entire board (open_external_ids
+        returns a set) are reconciled. Search results are filtered by title
+        and limit, so their absence from the search alone means nothing.
+        """
+        name = source.info.name
+        try:
+            open_ids = source.open_external_ids()
+        except Exception as exc:  # reconciliation must not fail discovery
+            logger.warning("open-listing sweep failed for %s: %s", name, exc)
+            return 0
+        if open_ids is None:
+            return 0
+
+        newly_closed = 0
+        hidden = {
+            JobStatus.POSSIBLY_CLOSED.value,
+            JobStatus.CONFIRMED_CLOSED.value,
+        }
+        for record in self._jobs.list_by_source(name):
+            if record.external_id is None:
+                continue
+            if record.external_id in open_ids:
+                if record.status in hidden:
+                    record.status = JobStatus.ACTIVE.value
+                continue
+            if record.status not in hidden:
+                record.status = JobStatus.POSSIBLY_CLOSED.value
+                newly_closed += 1
+        self._session.flush()
+        return newly_closed
 
     def _store(self, listing: JobListing, *, now: datetime) -> str:
         existing = self._find_existing(listing)

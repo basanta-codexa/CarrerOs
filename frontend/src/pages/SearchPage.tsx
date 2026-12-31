@@ -32,15 +32,22 @@ type SearchState =
 function SearchResult({ result }: { result: SmartSearchResponse }) {
   const aggregates = new Map<
     string | null,
-    { sources: number; fetched: number; newJobs: number; errors: number }
+    {
+      sources: number
+      fetched: number
+      newJobs: number
+      closed: number
+      errors: number
+    }
   >()
   for (const stats of result.per_source) {
     const agg =
       aggregates.get(stats.segment) ??
-      { sources: 0, fetched: 0, newJobs: 0, errors: 0 }
+      { sources: 0, fetched: 0, newJobs: 0, closed: 0, errors: 0 }
     agg.sources += 1
     agg.fetched += stats.fetched
     agg.newJobs += stats.new
+    agg.closed += stats.closed
     if (stats.error) agg.errors += 1
     aggregates.set(stats.segment, agg)
   }
@@ -84,6 +91,10 @@ function SearchResult({ result }: { result: SmartSearchResponse }) {
           <div className="stat-label">Already stored</div>
         </div>
         <div className="stat-tile">
+          <div className="stat-value">{result.closed}</div>
+          <div className="stat-label">Closed / delisted</div>
+        </div>
+        <div className="stat-tile">
           <div
             className={`stat-value${result.errors > 0 ? ' stat-value--danger' : ''}`}
           >
@@ -120,6 +131,7 @@ function SearchResult({ result }: { result: SmartSearchResponse }) {
               <th scope="col">Sources</th>
               <th scope="col">Fetched</th>
               <th scope="col">New</th>
+              <th scope="col">Closed</th>
               <th scope="col">Errors</th>
             </tr>
           </thead>
@@ -132,6 +144,7 @@ function SearchResult({ result }: { result: SmartSearchResponse }) {
                 <td>{agg.sources}</td>
                 <td>{agg.fetched}</td>
                 <td className="font-medium">{agg.newJobs}</td>
+                <td>{agg.closed > 0 ? agg.closed : '—'}</td>
                 <td>{agg.errors > 0 ? agg.errors : '—'}</td>
               </tr>
             ))}
@@ -150,6 +163,7 @@ function SearchResult({ result }: { result: SmartSearchResponse }) {
                 <th scope="col">Fetched</th>
                 <th scope="col">New</th>
                 <th scope="col">Existing</th>
+                <th scope="col">Closed</th>
                 <th scope="col">Error</th>
               </tr>
             </thead>
@@ -163,6 +177,7 @@ function SearchResult({ result }: { result: SmartSearchResponse }) {
                   <td>{stats.fetched}</td>
                   <td>{stats.new}</td>
                   <td>{stats.existing}</td>
+                  <td>{stats.closed > 0 ? stats.closed : '—'}</td>
                   <td>
                     {stats.error ? (
                       <span

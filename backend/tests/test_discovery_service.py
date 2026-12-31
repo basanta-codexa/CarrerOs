@@ -112,3 +112,106 @@ def test_no_sources_yields_empty_report(factory) -> None:
     assert report.per_source == ()
     assert report.fetched == 0
     assert report.new == 0
+
+
+class SweepingSource(FixtureJobSource):
+    """Fixture source that reports the set of ids still open on the board."""
+
+    def __init__(self, listings, open_ids) -> None:
+        super().__init__(listings)
+        self._open_ids = open_ids
+
+    def open_external_ids(self) -> set[str]:
+        if isinstance(self._open_ids, Exception):
+            raise self._open_ids
+        return set(self._open_ids)
+
+
+class SweepingUnsupportedSource(FixtureJobSource):
+    def open_external_ids(self) -> set[str] | None:
+        return None
+
+
+def test_jobs_missing_from_board_sweep_are_marked_possibly_closed(factory) -> None:
+    query = SearchQuery(titles=[""])
+    first = SweepingSource(
+        [
+            _job("ML Engineer", "1"),
+            _job("Data Scientist", "2"),
+            _job("Backend Engineer", "3"),
+        ],
+        {"1", "2", "3"},
+    )
+
+    with session_scope(factory) as session:
+        service = DiscoveryService(session)
+        service.discover([first], query)
+
+        second = SweepingSource(
+            [_job("ML Engineer", "1")],
+            {"1"},
+        )
+        report = service.discover([second], query)
+        statuses = {r.external_id: r.status for r in JobRepository(session).list()}
+
+    [stats] = report.per_source
+    assert stats.closed == 2
+    assert report.closed == 2
+    assert statuses == {
+        "1": "active",
+        "2": "possibly_closed",
+        "3": "possibly_closed",
+    }
+
+
+def test_reappearing_job_is_reactivated(factory) -> None:
+    query = SearchQuery(titles=[""])
+    first = SweepingSource(
+        [_job("ML Engineer", "1"), _job("Data Scientist", "2")], {"1", "2"}
+    )
+
+    with session_scope(factory) as session:
+        service = DiscoveryService(session)
+        service.discover([first], query)
+        service.discover([SweepingSource([], set())], query)
+
+        revived = SweepingSource([], {"1"})
+        report = service.discover([revived], query)
+        statuses = {r.external_id: r.status for r in JobRepository(session).list()}
+
+    assert report.per_source[0].closed == 0
+    assert statuses == {"1": "active", "2": "possibly_closed"}
+
+
+def test_sweep_failure_does_not_fail_discovery(factory) -> None:
+    query = SearchQuery(titles=[""])
+    first = SweepingSource([_job("ML Engineer", "1")], {"1"})
+
+    with session_scope(factory) as session:
+        service = DiscoveryService(session)
+        service.discover([first], query)
+        broken = SweepingSource([_job("ML Engineer", "1")], RuntimeError("down"))
+        report = service.discover([broken], query)
+        record = JobRepository(session).list()[0]
+
+    assert report.per_source[0].error is None
+    assert report.per_source[0].closed == 0
+    assert record.status == "active"
+
+
+def test_sources_without_board_sweep_never_mark_jobs_closed(factory) -> None:
+    query = SearchQuery(titles=[""])
+    with session_scope(factory) as session:
+        service = DiscoveryService(session)
+        service.discover([_job_source([_job("ML Engineer", "1")])], query)
+        report = service.discover(
+            [SweepingUnsupportedSource([], name="fixture")], query
+        )
+        record = JobRepository(session).list()[0]
+
+    assert report.per_source[0].closed == 0
+    assert record.status == "active"
+
+
+def _job_source(listings):
+    return FixtureJobSource(listings)
