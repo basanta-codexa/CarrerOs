@@ -1,10 +1,12 @@
+from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.database.models import JobRecord
-from app.domain.job_normalization import job_fingerprint
+from app.domain.job_normalization import canonicalize_url, job_fingerprint
 from app.domain.jobs import (
     EmploymentType,
     JobListing,
@@ -27,6 +29,15 @@ _HIDDEN_STATUSES = (
     JobStatus.POSSIBLY_CLOSED.value,
     JobStatus.CONFIRMED_CLOSED.value,
 )
+_INDEX_BATCH_SIZE = 500
+
+
+def _batches(values: Iterable[str]) -> list[list[str]]:
+    ordered = list(values)
+    return [
+        ordered[index : index + _INDEX_BATCH_SIZE]
+        for index in range(0, len(ordered), _INDEX_BATCH_SIZE)
+    ]
 
 
 def _like_pattern(token: str) -> str:
@@ -67,11 +78,37 @@ def listing_from_record(record: JobRecord) -> JobListing:
     )
 
 
+@dataclass
+class ExistingJobsIndex:
+    """Stored jobs that could match a batch of listings, loaded up front."""
+
+    by_source: dict[tuple[str, str], JobRecord]
+    by_url: dict[str, JobRecord]
+    by_fingerprint: dict[str, JobRecord]
+
+    def find(self, listing: JobListing) -> JobRecord | None:
+        if listing.external_id is not None:
+            match = self.by_source.get((listing.source, listing.external_id))
+            if match is not None:
+                return match
+        by_url = self.by_url.get(canonicalize_url(str(listing.canonical_url)))
+        if by_url is not None:
+            return by_url
+        return self.by_fingerprint.get(job_fingerprint_for(listing))
+
+    def remember(self, record: JobRecord) -> None:
+        """Make a newly added record visible to later listings in the batch."""
+        if record.external_id is not None:
+            self.by_source.setdefault((record.source, record.external_id), record)
+        self.by_url.setdefault(canonicalize_url(record.canonical_url), record)
+        self.by_fingerprint.setdefault(record.fingerprint, record)
+
+
 class JobRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
 
-    def add(self, listing: JobListing) -> JobRecord:
+    def add(self, listing: JobListing, *, flush: bool = True) -> JobRecord:
         record = JobRecord(
             source=listing.source,
             external_id=listing.external_id,
@@ -91,7 +128,8 @@ class JobRepository:
             last_seen_at=listing.last_seen_at,
         )
         self._session.add(record)
-        self._session.flush()
+        if flush:
+            self._session.flush()
         return record
 
     def list(self) -> list[JobRecord]:
@@ -157,6 +195,35 @@ class JobRepository:
         return list(
             self._session.scalars(select(JobRecord).where(JobRecord.source == source))
         )
+
+    def existing_index(
+        self,
+        *,
+        sources: set[str],
+        canonical_urls: set[str],
+        fingerprints: set[str],
+    ) -> ExistingJobsIndex:
+        """Load stored jobs matching any of the given sources, URLs, or fingerprints."""
+        index = ExistingJobsIndex(by_source={}, by_url={}, by_fingerprint={})
+        if sources:
+            for record in self._session.scalars(
+                select(JobRecord).where(JobRecord.source.in_(sources))
+            ):
+                if record.external_id is not None:
+                    index.by_source.setdefault(
+                        (record.source, record.external_id), record
+                    )
+        for batch in _batches(canonical_urls):
+            for record in self._session.scalars(
+                select(JobRecord).where(JobRecord.canonical_url.in_(batch))
+            ):
+                index.by_url.setdefault(record.canonical_url, record)
+        for batch in _batches(fingerprints):
+            for record in self._session.scalars(
+                select(JobRecord).where(JobRecord.fingerprint.in_(batch))
+            ):
+                index.by_fingerprint.setdefault(record.fingerprint, record)
+        return index
 
     def find_by_canonical_url(self, canonical_url: str) -> JobRecord | None:
         return self._session.scalars(

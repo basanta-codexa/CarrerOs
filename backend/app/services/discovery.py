@@ -6,7 +6,11 @@ from datetime import UTC, datetime
 from sqlalchemy.orm import Session
 
 from app.database.repositories.job_sources import JobSourceRepository
-from app.database.repositories.jobs import JobRepository, job_fingerprint_for
+from app.database.repositories.jobs import (
+    ExistingJobsIndex,
+    JobRepository,
+    job_fingerprint_for,
+)
 from app.domain.job_dedupe import dedupe_listings
 from app.domain.job_normalization import canonicalize_url
 from app.domain.jobs import JobListing, JobStatus, SearchQuery
@@ -91,11 +95,18 @@ class DiscoveryService:
             return SourceDiscoveryStats(source_name=name, error=str(exc))
 
         unique, duplicates = dedupe_listings(listings)
+        index = self._jobs.existing_index(
+            sources={listing.source for listing in unique},
+            canonical_urls={
+                canonicalize_url(str(listing.canonical_url)) for listing in unique
+            },
+            fingerprints={job_fingerprint_for(listing) for listing in unique},
+        )
         new_count = 0
         existing_count = 0
         now = datetime.now(UTC)
         for listing in unique:
-            if self._store(listing, now=now) == "new":
+            if self._store(listing, now=now, index=index) == "new":
                 new_count += 1
             else:
                 existing_count += 1
@@ -145,23 +156,14 @@ class DiscoveryService:
         self._session.flush()
         return newly_closed
 
-    def _store(self, listing: JobListing, *, now: datetime) -> str:
-        existing = self._find_existing(listing)
+    def _store(
+        self, listing: JobListing, *, now: datetime, index: ExistingJobsIndex
+    ) -> str:
+        existing = index.find(listing)
         if existing is None:
-            self._jobs.add(listing)
+            record = self._jobs.add(listing, flush=False)
+            index.remember(record)
             return "new"
         existing.last_seen_at = now
         existing.status = JobStatus.ACTIVE.value
-        self._session.flush()
         return "existing"
-
-    def _find_existing(self, listing: JobListing):
-        by_source = self._jobs.find_by_source(listing.source, listing.external_id)
-        if by_source is not None:
-            return by_source
-        by_url = self._jobs.find_by_canonical_url(
-            canonicalize_url(str(listing.canonical_url))
-        )
-        if by_url is not None:
-            return by_url
-        return self._jobs.find_by_fingerprint(job_fingerprint_for(listing))

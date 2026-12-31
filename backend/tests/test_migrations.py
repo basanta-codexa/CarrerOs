@@ -64,6 +64,9 @@ def test_legacy_create_all_database_is_stamped_and_upgraded(tmp_path) -> None:
     engine = create_engine(f"sqlite+pysqlite:///{tmp_path / 'legacy.db'}")
     Base.metadata.create_all(engine)
     with engine.begin() as connection:
+        # The old schema predates migration 0002's index; create_all on the
+        # current models includes it, so drop it to mimic a real legacy DB.
+        connection.execute(text("DROP INDEX ix_jobs_canonical_url"))
         connection.execute(
             text(
                 "INSERT INTO resumes (file_key, file_hash, file_type, is_original, "
@@ -76,6 +79,8 @@ def test_legacy_create_all_database_is_stamped_and_upgraded(tmp_path) -> None:
     init_db(engine)
 
     assert _current_revision(engine) == _head_revision()
+    indexes = {index["name"] for index in inspect(engine).get_indexes("jobs")}
+    assert "ix_jobs_canonical_url" in indexes
     with engine.connect() as connection:
         count = connection.execute(text("SELECT COUNT(*) FROM resumes")).scalar()
     assert count == 1

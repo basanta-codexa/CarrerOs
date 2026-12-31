@@ -114,6 +114,38 @@ def test_no_sources_yields_empty_report(factory) -> None:
     assert report.new == 0
 
 
+def test_discovery_loads_existing_jobs_in_batches() -> None:
+    from sqlalchemy import event
+
+    engine = create_db_engine("sqlite+pysqlite:///:memory:")
+    init_db(engine)
+    factory = create_session_factory(engine)
+    source = FixtureJobSource(
+        [_job(f"Role {index}", str(index)) for index in range(40)]
+    )
+    selects: list[str] = []
+
+    def record_select(_conn, _cursor, statement, _parameters, _context, _many):
+        if statement.lstrip().upper().startswith("SELECT"):
+            selects.append(statement)
+
+    event.listen(engine, "before_cursor_execute", record_select)
+    try:
+        with session_scope(factory) as session:
+            service = DiscoveryService(session)
+            first = service.discover([source], SearchQuery(titles=[""]))
+            first_selects = len(selects)
+            second = service.discover([source], SearchQuery(titles=[""]))
+            second_selects = len(selects) - first_selects
+    finally:
+        event.remove(engine, "before_cursor_execute", record_select)
+
+    assert first.new == 40
+    assert second.existing == 40
+    assert first_selects <= 4
+    assert second_selects <= 4
+
+
 class SweepingSource(FixtureJobSource):
     """Fixture source that reports the set of ids still open on the board."""
 

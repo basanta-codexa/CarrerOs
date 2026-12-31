@@ -65,7 +65,7 @@ class JobRecord(Base):
     company: Mapped[str] = mapped_column(String(256), nullable=False)
     title: Mapped[str] = mapped_column(String(256), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False, default="")
-    canonical_url: Mapped[str] = mapped_column(String(1024), nullable=False)
+    canonical_url: Mapped[str] = mapped_column(String(1024), nullable=False, index=True)
     country: Mapped[str | None] = mapped_column(Text, nullable=True)
     city: Mapped[str | None] = mapped_column(Text, nullable=True)
     work_mode: Mapped[str] = mapped_column(String(16), nullable=False)
