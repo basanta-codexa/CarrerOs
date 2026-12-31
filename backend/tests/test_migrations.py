@@ -35,6 +35,7 @@ def test_fresh_database_is_created_at_head_revision(tmp_path) -> None:
         "jobs",
         "job_sources",
         "applications",
+        "search_runs",
     } <= tables
     assert "alembic_version" in tables
     assert _current_revision(engine) == _head_revision()
@@ -64,9 +65,10 @@ def test_legacy_create_all_database_is_stamped_and_upgraded(tmp_path) -> None:
     engine = create_engine(f"sqlite+pysqlite:///{tmp_path / 'legacy.db'}")
     Base.metadata.create_all(engine)
     with engine.begin() as connection:
-        # The old schema predates migration 0002's index; create_all on the
-        # current models includes it, so drop it to mimic a real legacy DB.
+        # The old schema predates later migrations; create_all on the current
+        # models includes them, so strip them to mimic a real legacy DB.
         connection.execute(text("DROP INDEX ix_jobs_canonical_url"))
+        connection.execute(text("DROP TABLE search_runs"))
         connection.execute(
             text(
                 "INSERT INTO resumes (file_key, file_hash, file_type, is_original, "

@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -39,6 +40,52 @@ class SmartSearchResult:
     seeds: tuple[SeedOutcome, ...]
     discovery: DiscoveryReport
     source_segments: dict[str, str | None]
+
+
+def smart_search_result_to_dict(result: SmartSearchResult) -> dict[str, Any]:
+    """Serialize a result into the wire shape shared by the API and CLI."""
+    seeds = result.seeds
+    report = result.discovery
+    unverified = [outcome for outcome in seeds if outcome.status == "unverified"]
+    return {
+        "profile_version": result.profile_version,
+        "query_source": result.plan.source,
+        "query_model": result.plan.model,
+        "query_note": result.plan.note,
+        "titles": list(result.plan.titles),
+        "segments": list(result.segments),
+        "seed_registered": sum(o.status == "registered" for o in seeds),
+        "seed_existing": sum(o.status == "exists" for o in seeds),
+        "seed_unverified": len(unverified),
+        "unverified_sources": [
+            {
+                "name": outcome.name,
+                "source_type": outcome.source_type,
+                "status": outcome.status.value,
+                "sample_title": outcome.sample_title,
+                "error": outcome.error,
+            }
+            for outcome in unverified
+        ],
+        "fetched": report.fetched,
+        "new": report.new,
+        "existing": report.existing,
+        "closed": report.closed,
+        "errors": report.errors,
+        "per_source": [
+            {
+                "source_name": stats.source_name,
+                "segment": result.source_segments.get(stats.source_name),
+                "fetched": stats.fetched,
+                "new": stats.new,
+                "existing": stats.existing,
+                "closed": stats.closed,
+                "duplicates_within_run": stats.duplicates_within_run,
+                "error": stats.error,
+            }
+            for stats in report.per_source
+        ],
+    }
 
 
 def resolve_segments(segments: Sequence[str] | None) -> tuple[str, ...]:

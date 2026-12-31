@@ -14,6 +14,10 @@ from app.config import Settings, get_settings
 from app.database.session import create_db_engine, create_session_factory, init_db
 from app.logging_config import configure_logging
 from app.services.file_storage import LocalFileStorage
+from app.services.search_runs import (
+    SearchRunManager,
+    fail_interrupted_search_runs,
+)
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _DEFAULT_FRONTEND_DIST = _REPO_ROOT / "frontend" / "dist"
@@ -38,6 +42,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.engine = engine
     app.state.session_factory = create_session_factory(engine)
     app.state.storage = LocalFileStorage(settings.storage_path)
+    interrupted = fail_interrupted_search_runs(app.state.session_factory)
+    if interrupted:
+        logger.warning("marked %d interrupted search run(s) as failed", interrupted)
+    app.state.search_runs = SearchRunManager(app.state.session_factory, settings)
 
     @app.get("/health")
     def health() -> dict[str, str]:

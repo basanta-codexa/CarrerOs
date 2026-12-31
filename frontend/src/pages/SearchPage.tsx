@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 
 import { api, ApiError } from '../api/client'
 import type {
   JobSourceOut,
+  SearchRunStatus,
+  SearchRunStatusValue,
   Segment,
   SmartSearchResponse,
 } from '../api/types'
@@ -23,11 +25,29 @@ const SEGMENT_TOGGLE_LABELS: Record<SegmentValue, string> = {
   service_based: 'Service-based',
 }
 
-type SearchState =
-  | { kind: 'idle' }
-  | { kind: 'working' }
-  | { kind: 'error'; message: string }
-  | { kind: 'done'; result: SmartSearchResponse }
+const POLL_INTERVAL_MS = 1000
+
+function parseRunId(value: string | null): number | null {
+  const parsed = Number(value)
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : null
+}
+
+function isWorkingStatus(status: SearchRunStatusValue): boolean {
+  return status === 'queued' || status === 'running'
+}
+
+function runStatusLabel(status: SearchRunStatusValue): string {
+  switch (status) {
+    case 'queued':
+      return 'Queued'
+    case 'running':
+      return 'Running'
+    case 'succeeded':
+      return 'Completed'
+    case 'failed':
+      return 'Failed'
+  }
+}
 
 function SearchResult({ result }: { result: SmartSearchResponse }) {
   const aggregates = new Map<
@@ -215,9 +235,71 @@ function SmartSearchCard() {
   const [limit, setLimit] = useState('50')
   const [remoteOnly, setRemoteOnly] = useState(false)
   const [seedSources, setSeedSources] = useState(true)
-  const [searchState, setSearchState] = useState<SearchState>({ kind: 'idle' })
+  const [searchParams, setSearchParams] = useSearchParams()
+  const runId = parseRunId(searchParams.get('run'))
+  const [starting, setStarting] = useState(false)
+  const [startError, setStartError] = useState<string | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
+  const [runState, setRunState] = useState<{
+    id: number
+    run: SearchRunStatus | null
+    error: string | null
+  } | null>(null)
+  const [recent, setRecent] = useState<SearchRunStatus[]>([])
 
-  const working = searchState.kind === 'working'
+  useEffect(() => {
+    if (runId === null) return
+    let cancelled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const poll = async () => {
+      try {
+        const run = await api.getSmartSearchRun(runId)
+        if (cancelled) return
+        setRunState({ id: runId, run, error: null })
+        if (isWorkingStatus(run.status)) {
+          timer = setTimeout(poll, POLL_INTERVAL_MS)
+        }
+      } catch (err) {
+        if (cancelled) return
+        setRunState({
+          id: runId,
+          run: null,
+          error:
+            err instanceof ApiError
+              ? err.message
+              : 'Could not load the search run. Please try again.',
+        })
+      }
+    }
+    void poll()
+    return () => {
+      cancelled = true
+      if (timer) clearTimeout(timer)
+    }
+  }, [runId, reloadKey])
+
+  const currentRun = runState?.id === runId ? runState.run : null
+  const loadError = runState?.id === runId ? runState.error : null
+  const runWorking =
+    runId !== null &&
+    loadError === null &&
+    (currentRun === null || isWorkingStatus(currentRun.status))
+  const working = starting || runWorking
+
+  useEffect(() => {
+    let cancelled = false
+    api
+      .listSmartSearchRuns(5)
+      .then((runs) => {
+        if (!cancelled) setRecent(runs)
+      })
+      .catch(() => {
+        // Recent history is a convenience; the search form still works.
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [runId, currentRun?.status, reloadKey])
 
   function toggleSegment(value: SegmentValue) {
     setSelected((prev) => {
@@ -228,30 +310,50 @@ function SmartSearchCard() {
     })
   }
 
+  function openRun(id: number) {
+    setStartError(null)
+    const next = new URLSearchParams(searchParams)
+    next.set('run', String(id))
+    setSearchParams(next, { replace: true })
+  }
+
   async function run() {
     if (working || selected.size === 0) return
-    setSearchState({ kind: 'working' })
+    setStarting(true)
+    setStartError(null)
     try {
       const titles = hints
         .split(',')
         .map((part) => part.trim())
         .filter(Boolean)
-      const result = await api.runSmartSearch({
+      const started = await api.startSmartSearch({
         titles: titles.length > 0 ? titles : undefined,
         remote_only: remoteOnly,
         limit: Number(limit),
         segments: SEGMENT_ORDER.filter((segment) => selected.has(segment)),
         seed_sources: seedSources,
       })
-      setSearchState({ kind: 'done', result })
+      setRunState({ id: started.id, run: started, error: null })
+      const next = new URLSearchParams(searchParams)
+      next.set('run', String(started.id))
+      setSearchParams(next, { replace: true })
     } catch (err) {
-      setSearchState({
-        kind: 'error',
-        message:
-          err instanceof ApiError ? err.message : 'Smart search failed. Please try again.',
-      })
+      setStartError(
+        err instanceof ApiError ? err.message : 'Smart search failed. Please try again.',
+      )
+    } finally {
+      setStarting(false)
     }
   }
+
+  const succeededResult =
+    currentRun?.status === 'succeeded' ? currentRun.result : null
+  const runError =
+    currentRun?.status === 'failed'
+      ? (currentRun.error ?? 'Smart search failed.')
+      : currentRun?.status === 'succeeded' && currentRun.result === null
+        ? 'The search finished without a result.'
+        : null
 
   return (
     <section className="card card-pad" aria-label="Run smart search">
@@ -340,19 +442,96 @@ function SmartSearchCard() {
       </div>
       <p className="text-tertiary text-xs" style={{ marginTop: 8 }}>
         Live boards are fetched one by one — a full run can take a few minutes.
-        Titles are planned by Groq from your confirmed profile
+        Runs continue in the background, so you can leave or reload this page
+        and the result will still be here. Titles are planned by Groq from your
+        confirmed profile
         {seedSources
           ? ', and missing catalog sources are verified and registered first.'
           : '.'}
       </p>
 
-      {searchState.kind === 'error' && (
-        <div className="alert alert--error" role="alert" style={{ marginTop: 14 }}>
-          {searchState.message}
+      {starting && runId === null && (
+        <div
+          className="alert"
+          role="status"
+          aria-live="polite"
+          style={{ marginTop: 14 }}
+        >
+          Starting search…
         </div>
       )}
 
-      {searchState.kind === 'done' && <SearchResult result={searchState.result} />}
+      {runId !== null && currentRun && isWorkingStatus(currentRun.status) && (
+        <div
+          className="alert"
+          role="status"
+          aria-live="polite"
+          style={{ marginTop: 14 }}
+        >
+          Run #{currentRun.id} is{' '}
+          {currentRun.status === 'queued' ? 'queued' : 'running'} in the
+          background. You can leave or reload this page — it will pick the run
+          back up.
+        </div>
+      )}
+
+      {runId !== null && currentRun === null && loadError === null && (
+        <div
+          className="alert"
+          role="status"
+          aria-live="polite"
+          style={{ marginTop: 14 }}
+        >
+          Loading search run #{runId}…
+        </div>
+      )}
+
+      {loadError && (
+        <div className="alert alert--error" role="alert" style={{ marginTop: 14 }}>
+          <span style={{ flex: 1 }}>{loadError}</span>
+          <button
+            type="button"
+            className="btn btn--sm"
+            onClick={() => setReloadKey((key) => key + 1)}
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {startError && (
+        <div className="alert alert--error" role="alert" style={{ marginTop: 14 }}>
+          {startError}
+        </div>
+      )}
+
+      {runError && (
+        <div className="alert alert--error" role="alert" style={{ marginTop: 14 }}>
+          {runId !== null ? `Run #${runId} failed: ${runError}` : runError}
+        </div>
+      )}
+
+      {recent.length > 0 && (
+        <div style={{ marginTop: 20 }}>
+          <h3 className="match-section-title">Recent runs</h3>
+          <div className="chips-row">
+            {recent.slice(0, 5).map((entry) => (
+              <button
+                key={entry.id}
+                type="button"
+                className="btn btn--sm"
+                aria-pressed={entry.id === runId}
+                onClick={() => openRun(entry.id)}
+              >
+                #{entry.id} · {runStatusLabel(entry.status)} ·{' '}
+                {formatRelativeDate(entry.created_at)}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {succeededResult && <SearchResult result={succeededResult} />}
     </section>
   )
 }

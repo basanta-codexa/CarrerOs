@@ -7,9 +7,11 @@ from pydantic import AnyHttpUrl, BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_session
+from app.database.models import SearchRunRecord
 from app.database.repositories.candidate_profiles import CandidateProfileRepository
 from app.database.repositories.job_sources import JobSourceRepository
 from app.database.repositories.jobs import JobRepository, listing_from_record
+from app.database.repositories.search_runs import SearchRunRepository
 from app.domain.jobs import (
     EmploymentType,
     JobLocation,
@@ -23,12 +25,8 @@ from app.domain.resume_document import FactualityError, RenderedResume, render_r
 from app.domain.tailoring import TailoringResult, build_tailoring
 from app.integrations.job_sources.factory import build_source
 from app.services.discovery import DiscoveryService
-from app.services.query_planner import QueryPlanningError
-from app.services.smart_search import (
-    MissingProfileError,
-    SmartSearchService,
-    UnknownSegmentError,
-)
+from app.services.search_runs import SearchRunManager
+from app.services.smart_search import UnknownSegmentError, resolve_segments
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
@@ -241,72 +239,74 @@ class SmartSearchResponse(BaseModel):
     per_source: list[SmartSourceStatsOut]
 
 
-@router.post("/smart-search", response_model=SmartSearchResponse)
-def smart_search_jobs(
+class SmartSearchRunStatus(BaseModel):
+    id: int
+    status: str
+    request: SmartSearchRequest
+    result: SmartSearchResponse | None = None
+    error: str | None = None
+    created_at: datetime
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+
+
+def _run_status(record: SearchRunRecord) -> SmartSearchRunStatus:
+    return SmartSearchRunStatus(
+        id=record.id,
+        status=record.status,
+        request=SmartSearchRequest.model_validate(record.request_json),
+        result=(
+            SmartSearchResponse.model_validate(record.result_json)
+            if record.result_json is not None
+            else None
+        ),
+        error=record.error,
+        created_at=record.created_at,
+        started_at=record.started_at,
+        finished_at=record.finished_at,
+    )
+
+
+@router.post("/smart-search", response_model=SmartSearchRunStatus, status_code=202)
+def start_smart_search(
     request: SmartSearchRequest,
     http_request: Request,
     session: SessionDep,
-) -> SmartSearchResponse:
-    settings = http_request.app.state.settings
-    service = SmartSearchService(session, settings)
+) -> SmartSearchRunStatus:
+    """Start a background smart search and return its run record.
+
+    If a search is already queued or running, that run is returned instead
+    of starting a second one.
+    """
     try:
-        result = service.run(
-            titles=request.titles or (),
-            locations=request.locations,
-            remote_only=request.remote_only,
-            limit=request.limit,
-            segments=request.segments,
-            seed_sources=request.seed_sources,
-        )
+        resolve_segments(request.segments)
     except UnknownSegmentError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except MissingProfileError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except QueryPlanningError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    manager: SearchRunManager = http_request.app.state.search_runs
+    run_id = manager.submit(request.model_dump())
+    record = SearchRunRepository(session).get(run_id)
+    if record is None:  # pragma: no cover - the run was just created
+        raise HTTPException(status_code=404, detail="search run not found")
+    return _run_status(record)
 
-    report = result.discovery
-    seeds = result.seeds
-    unverified = [outcome for outcome in seeds if outcome.status == "unverified"]
-    return SmartSearchResponse(
-        profile_version=result.profile_version,
-        query_source=result.plan.source,
-        query_model=result.plan.model,
-        query_note=result.plan.note,
-        titles=list(result.plan.titles),
-        segments=list(result.segments),
-        seed_registered=sum(o.status == "registered" for o in seeds),
-        seed_existing=sum(o.status == "exists" for o in seeds),
-        seed_unverified=len(unverified),
-        unverified_sources=[
-            SeedOutcomeOut(
-                name=outcome.name,
-                source_type=outcome.source_type,
-                status=outcome.status.value,
-                sample_title=outcome.sample_title,
-                error=outcome.error,
-            )
-            for outcome in unverified
-        ],
-        fetched=report.fetched,
-        new=report.new,
-        existing=report.existing,
-        closed=report.closed,
-        errors=report.errors,
-        per_source=[
-            SmartSourceStatsOut(
-                source_name=stats.source_name,
-                segment=result.source_segments.get(stats.source_name),
-                fetched=stats.fetched,
-                new=stats.new,
-                existing=stats.existing,
-                closed=stats.closed,
-                duplicates_within_run=stats.duplicates_within_run,
-                error=stats.error,
-            )
-            for stats in report.per_source
-        ],
-    )
+
+@router.get("/smart-search/runs", response_model=list[SmartSearchRunStatus])
+def list_smart_search_runs(
+    session: SessionDep,
+    limit: Annotated[int, Query(ge=1, le=50)] = 10,
+) -> list[SmartSearchRunStatus]:
+    return [
+        _run_status(record)
+        for record in SearchRunRepository(session).list_recent(limit)
+    ]
+
+
+@router.get("/smart-search/runs/{run_id}", response_model=SmartSearchRunStatus)
+def get_smart_search_run(run_id: int, session: SessionDep) -> SmartSearchRunStatus:
+    record = SearchRunRepository(session).get(run_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="search run not found")
+    return _run_status(record)
 
 
 @router.post("/discover", response_model=DiscoverResponse)

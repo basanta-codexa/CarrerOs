@@ -119,4 +119,40 @@ describe('api client', () => {
     const headers = init.headers as Record<string, string> | undefined
     expect(headers?.['Content-Type']).toBeUndefined()
   })
+
+  it('starts a smart search run and reads its status', async () => {
+    const run = { id: 9, status: 'queued' }
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(run, 202))
+      .mockResolvedValueOnce(jsonResponse({ ...run, status: 'succeeded' }))
+      .mockResolvedValueOnce(jsonResponse([run]))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const started = await api.startSmartSearch({ titles: ['AI Engineer'] })
+    const status = await api.getSmartSearchRun(9)
+    const recent = await api.listSmartSearchRuns(3)
+
+    expect(started.status).toBe('queued')
+    expect(status.status).toBe('succeeded')
+    expect(recent).toEqual([run])
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      '/api/v1/jobs/smart-search',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ titles: ['AI Engineer'] }),
+      }),
+    )
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      '/api/v1/jobs/smart-search/runs/9',
+      expect.anything(),
+    )
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      3,
+      '/api/v1/jobs/smart-search/runs?limit=3',
+      expect.anything(),
+    )
+  })
 })

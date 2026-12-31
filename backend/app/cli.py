@@ -16,7 +16,6 @@ import json
 import logging
 import sys
 from collections.abc import Sequence
-from typing import Any
 
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -35,6 +34,7 @@ from app.services.smart_search import (
     SmartSearchResult,
     SmartSearchService,
     UnknownSegmentError,
+    smart_search_result_to_dict,
 )
 
 EXIT_OK = 0
@@ -107,53 +107,11 @@ def _flatten(values: Sequence[str]) -> tuple[str, ...]:
     return tuple(flattened)
 
 
-def result_to_dict(result: SmartSearchResult) -> dict[str, Any]:
-    seeds = result.seeds
-    report = result.discovery
-    unverified = [outcome for outcome in seeds if outcome.status == "unverified"]
-    return {
-        "profile_version": result.profile_version,
-        "query_source": result.plan.source,
-        "query_model": result.plan.model,
-        "query_note": result.plan.note,
-        "titles": list(result.plan.titles),
-        "segments": list(result.segments),
-        "seed_registered": sum(o.status == "registered" for o in seeds),
-        "seed_existing": sum(o.status == "exists" for o in seeds),
-        "seed_unverified": len(unverified),
-        "unverified_sources": [
-            {
-                "name": outcome.name,
-                "source_type": outcome.source_type,
-                "status": outcome.status.value,
-                "sample_title": outcome.sample_title,
-                "error": outcome.error,
-            }
-            for outcome in unverified
-        ],
-        "fetched": report.fetched,
-        "new": report.new,
-        "existing": report.existing,
-        "closed": report.closed,
-        "errors": report.errors,
-        "per_source": [
-            {
-                "source_name": stats.source_name,
-                "segment": result.source_segments.get(stats.source_name),
-                "fetched": stats.fetched,
-                "new": stats.new,
-                "existing": stats.existing,
-                "closed": stats.closed,
-                "duplicates_within_run": stats.duplicates_within_run,
-                "error": stats.error,
-            }
-            for stats in report.per_source
-        ],
-    }
+result_to_dict = smart_search_result_to_dict
 
 
 def format_summary(result: SmartSearchResult) -> str:
-    data = result_to_dict(result)
+    data = smart_search_result_to_dict(result)
     source_label = data["query_source"]
     if data["query_model"]:
         source_label = f"{source_label} ({data['query_model']})"
@@ -252,7 +210,7 @@ def main(
         return EXIT_FAILURE
 
     if args.json:
-        print(json.dumps(result_to_dict(result), indent=2))
+        print(json.dumps(smart_search_result_to_dict(result), indent=2))
     else:
         print(format_summary(result))
     return EXIT_OK

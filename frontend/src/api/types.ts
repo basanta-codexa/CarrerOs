@@ -316,6 +316,19 @@ export interface SmartSearchResponse {
   per_source: SmartSourceStats[]
 }
 
+export type SearchRunStatusValue = 'queued' | 'running' | 'succeeded' | 'failed'
+
+export interface SearchRunStatus {
+  id: number
+  status: SearchRunStatusValue
+  request: SmartSearchRequest
+  result: SmartSearchResponse | null
+  error: string | null
+  created_at: string
+  started_at: string | null
+  finished_at: string | null
+}
+
 export interface JobSourceOut {
   id: number
   name: string

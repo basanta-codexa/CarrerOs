@@ -6,9 +6,9 @@ import type {
   MatchResult,
   ResumeSummary,
   ResumeUploadResponse,
+  SearchRunStatus,
   SeedResponse,
   SmartSearchRequest,
-  SmartSearchResponse,
   StoredJob,
   TailorResponse,
 } from './types'
@@ -138,11 +138,19 @@ export const api = {
       body: form,
     })
   },
-  runSmartSearch(payload: SmartSearchRequest): Promise<SmartSearchResponse> {
-    return request<SmartSearchResponse>('/api/v1/jobs/smart-search', {
+  startSmartSearch(payload: SmartSearchRequest): Promise<SearchRunStatus> {
+    return request<SearchRunStatus>('/api/v1/jobs/smart-search', {
       method: 'POST',
       body: JSON.stringify(payload),
     })
+  },
+  getSmartSearchRun(id: number): Promise<SearchRunStatus> {
+    return request<SearchRunStatus>(`/api/v1/jobs/smart-search/runs/${id}`)
+  },
+  listSmartSearchRuns(limit = 5): Promise<SearchRunStatus[]> {
+    return request<SearchRunStatus[]>(
+      `/api/v1/jobs/smart-search/runs?limit=${limit}`,
+    )
   },
   listSources(): Promise<JobSourceOut[]> {
     return request<JobSourceOut[]>('/api/v1/job-sources')
