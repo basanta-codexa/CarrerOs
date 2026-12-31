@@ -33,14 +33,21 @@ export class ApiError extends Error {
 }
 
 const BASE_URL: string = import.meta.env.VITE_API_BASE_URL ?? ''
+const API_TOKEN: string = import.meta.env.VITE_API_TOKEN ?? ''
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response
   try {
-    const headers =
+    const headers: Record<string, string> =
       init?.body instanceof FormData
-        ? init.headers
-        : { 'Content-Type': 'application/json', ...init?.headers }
+        ? { ...(init.headers as Record<string, string> | undefined) }
+        : {
+            'Content-Type': 'application/json',
+            ...(init?.headers as Record<string, string> | undefined),
+          }
+    if (API_TOKEN && !headers.Authorization) {
+      headers.Authorization = `Bearer ${API_TOKEN}`
+    }
     response = await fetch(`${BASE_URL}${path}`, { ...init, headers })
   } catch {
     throw new ApiError(

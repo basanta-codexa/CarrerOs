@@ -10,6 +10,7 @@ from app.api.routes.jobs import router as jobs_router
 from app.api.routes.profile import router as profile_router
 from app.api.routes.resumes import router as resumes_router
 from app.api.routes.sources import router as sources_router
+from app.api.security import ApiAccessGuard
 from app.config import Settings, get_settings
 from app.database.session import create_db_engine, create_session_factory, init_db
 from app.logging_config import configure_logging
@@ -38,6 +39,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     init_db(engine)
 
     app = FastAPI(title=settings.app_name)
+    app.add_middleware(
+        ApiAccessGuard,
+        settings=settings,
+    )
     app.state.settings = settings
     app.state.engine = engine
     app.state.session_factory = create_session_factory(engine)

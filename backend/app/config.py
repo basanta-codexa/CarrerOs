@@ -27,6 +27,11 @@ class Settings(BaseSettings):
     db_password: SecretStr | None = None
     db_sslmode: str | None = None
 
+    # Shared token for remote API access. When unset the API only answers
+    # loopback clients; see app.api.security.
+    api_token: SecretStr | None = Field(default=None, repr=False)
+    rate_limit_per_minute: int = Field(default=240, ge=0, le=100000)
+
     # Groq (OpenAI-compatible) powers AI-generated job search queries.
     groq_api_key: SecretStr | None = Field(default=None, repr=False)
     groq_model: str = "openai/gpt-oss-20b"
