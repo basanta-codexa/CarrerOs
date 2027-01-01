@@ -57,7 +57,9 @@ the same process.
    matched requirements with the profile items behind them, gaps, unconfirmed
    evidence, and eligibility problems (seniority, years of experience,
    location). Boards are tagged `startup`, `mnc`, or `service_based`, but the
-   tag never changes the score.
+   tag never changes the score. I keep a small hand-labelled evaluation set and
+   the current ranking metrics in `docs/matching-evaluation.md` so score
+   changes are measured rather than guessed.
 4. **Apply.** Preparing an application re-renders my resume from confirmed
    evidence only, picks bullets relevant to that job, and checks every bullet
    against the profile text (the "factuality" check). I approve or reject it

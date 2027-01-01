@@ -1,0 +1,756 @@
+{
+  "version": "1.0",
+  "created_at": "2027-01-01",
+  "description": "Hand-labelled synthetic evaluation set for matching-v1 ranking and hard-constraint eligibility. Two candidate profiles are each paired with 20 job listings (10 relevant, 10 not relevant). Listings are written from common AI/data role patterns, not copied from real postings or candidate data.",
+  "labeling_guide": {
+    "relevance_label": "relevant means the candidate has confirmed evidence for the core requirements and the level and location are workable. not_relevant means a core requirement is missing, the level or location blocks suitability, or the role is non-engineering despite incidental skill keywords in the description.",
+    "eligibility_label": "eligible, needs_review, or ineligible according to the documented hard constraints: closed listing, entry-level candidate vs senior/lead role, stated years requirement beyond dated experience plus two years, remote country restrictions, onsite/hybrid relocation review, and work-authorization review.",
+    "labeling_process": "Labels were assigned before running the matcher, from the profile text and listing text using the guide above. Label notes record the reason for each decision."
+  },
+  "profiles": [
+    {
+      "id": "entry_ml_india",
+      "profile": {
+        "full_name": "Aarav Example",
+        "location": "Bengaluru, India",
+        "experience_level": "entry",
+        "skills": [
+          {"canonical_name": "Python", "verification_status": "candidate_confirmed"},
+          {"canonical_name": "PyTorch", "verification_status": "candidate_confirmed"},
+          {"canonical_name": "scikit-learn", "verification_status": "candidate_confirmed"},
+          {"canonical_name": "SQL", "verification_status": "candidate_confirmed"},
+          {"canonical_name": "Pandas", "verification_status": "candidate_confirmed"},
+          {"canonical_name": "NumPy", "verification_status": "candidate_confirmed"},
+          {"canonical_name": "statistics", "verification_status": "candidate_confirmed"},
+          {"canonical_name": "data analysis", "verification_status": "candidate_confirmed"},
+          {"canonical_name": "data visualization", "verification_status": "candidate_confirmed"},
+          {"canonical_name": "natural language processing", "verification_status": "candidate_confirmed"},
+          {"canonical_name": "transformers", "verification_status": "candidate_confirmed"},
+          {"canonical_name": "large language models", "verification_status": "candidate_confirmed"},
+          {"canonical_name": "retrieval augmented generation", "verification_status": "candidate_confirmed"},
+          {"canonical_name": "computer vision", "verification_status": "candidate_confirmed"},
+          {"canonical_name": "Docker", "verification_status": "candidate_confirmed"},
+          {"canonical_name": "Git", "verification_status": "candidate_confirmed"},
+          {"canonical_name": "FastAPI", "verification_status": "candidate_confirmed"}
+        ],
+        "projects": [
+          {
+            "name": "Resume Q&A assistant",
+            "description": "Built a retrieval augmented generation assistant with large language models and FastAPI.",
+            "technologies": ["Python", "PyTorch", "large language models", "retrieval augmented generation", "FastAPI"],
+            "verification_status": "candidate_confirmed"
+          },
+          {
+            "name": "Image classifier",
+            "description": "Built a CNN image classifier with PyTorch and containerized it with Docker.",
+            "technologies": ["Python", "PyTorch", "computer vision", "CNN", "Docker"],
+            "verification_status": "candidate_confirmed"
+          },
+          {
+            "name": "Local sales dashboard",
+            "description": "Cleaned sales data with SQL and Pandas and made charts with visualization tools.",
+            "technologies": ["SQL", "Pandas", "data visualization", "data analysis"],
+            "verification_status": "candidate_confirmed"
+          }
+        ]
+      }
+    },
+    {
+      "id": "mid_data_remote_eu",
+      "profile": {
+        "full_name": "Mira Example",
+        "location": "Berlin, Germany",
+        "experience_level": "mid",
+        "skills": [
+          {"canonical_name": "Python", "verification_status": "candidate_confirmed"},
+          {"canonical_name": "SQL", "verification_status": "candidate_confirmed"},
+          {"canonical_name": "Spark", "verification_status": "candidate_confirmed"},
+          {"canonical_name": "Kafka", "verification_status": "candidate_confirmed"},
+          {"canonical_name": "AWS", "verification_status": "candidate_confirmed"},
+          {"canonical_name": "Docker", "verification_status": "candidate_confirmed"},
+          {"canonical_name": "Kubernetes", "verification_status": "candidate_confirmed"},
+          {"canonical_name": "Linux", "verification_status": "candidate_confirmed"},
+          {"canonical_name": "Git", "verification_status": "candidate_confirmed"},
+          {"canonical_name": "Pandas", "verification_status": "candidate_confirmed"},
+          {"canonical_name": "data analysis", "verification_status": "candidate_confirmed"},
+          {"canonical_name": "data visualization", "verification_status": "candidate_confirmed"},
+          {"canonical_name": "model deployment", "verification_status": "candidate_confirmed"},
+          {"canonical_name": "MLOps", "verification_status": "candidate_confirmed"}
+        ],
+        "projects": [
+          {
+            "name": "Streaming ingestion pipeline",
+            "description": "Built a Kafka and Spark ingestion pipeline deployed on AWS with Python and Docker.",
+            "technologies": ["Python", "Kafka", "Spark", "AWS", "Docker"],
+            "verification_status": "candidate_confirmed"
+          },
+          {
+            "name": "Model serving service",
+            "description": "Deployed a model serving API with Python, Docker and Kubernetes.",
+            "technologies": ["Python", "Docker", "Kubernetes", "model deployment", "MLOps"],
+            "verification_status": "candidate_confirmed"
+          },
+          {
+            "name": "Sales reporting job",
+            "description": "Built a scheduled SQL and Python reporting job with data visualization output.",
+            "technologies": ["SQL", "Python", "data visualization"],
+            "verification_status": "candidate_confirmed"
+          }
+        ],
+        "experiences": [
+          {
+            "organization": "Example GmbH",
+            "role": "Data Engineer",
+            "start_date": "2021-01-01",
+            "end_date": "2025-12-31",
+            "description": "Built Python and SQL data pipelines with Spark, Kafka, AWS, Docker and Kubernetes.",
+            "verification_status": "candidate_confirmed"
+          }
+        ]
+      }
+    }
+  ],
+  "cases": [
+    {
+      "id": "a-r1",
+      "profile_id": "entry_ml_india",
+      "relevance_label": "relevant",
+      "eligibility_label": "eligible",
+      "label_note": "Junior ML role using confirmed Python and PyTorch, local to India.",
+      "listing": {
+        "source": "eval",
+        "external_id": "a-r1",
+        "company": "Example AI",
+        "title": "Junior Machine Learning Engineer",
+        "description": "Requirements: Python, PyTorch. Preferred: Docker.",
+        "canonical_url": "https://example.com/eval/a-r1",
+        "location": {"country": "India", "city": "Bengaluru", "work_mode": "hybrid"}
+      }
+    },
+    {
+      "id": "a-r2",
+      "profile_id": "entry_ml_india",
+      "relevance_label": "relevant",
+      "eligibility_label": "eligible",
+      "label_note": "NLP role using confirmed Python, NLP and transformers; remote with no country restriction.",
+      "listing": {
+        "source": "eval",
+        "external_id": "a-r2",
+        "company": "Example Labs",
+        "title": "Machine Learning Engineer, NLP",
+        "description": "Requirements: Python, natural language processing, transformers. Preferred: PyTorch, FastAPI.",
+        "canonical_url": "https://example.com/eval/a-r2",
+        "location": {"work_mode": "remote"}
+      }
+    },
+    {
+      "id": "a-r3",
+      "profile_id": "entry_ml_india",
+      "relevance_label": "relevant",
+      "eligibility_label": "eligible",
+      "label_note": "Computer vision role using confirmed Python, PyTorch, computer vision and CNN; local to India.",
+      "listing": {
+        "source": "eval",
+        "external_id": "a-r3",
+        "company": "Vision Works",
+        "title": "Computer Vision Engineer",
+        "description": "Requirements: Python, PyTorch, computer vision, CNN. Preferred: Docker.",
+        "canonical_url": "https://example.com/eval/a-r3",
+        "location": {"country": "India", "city": "Hyderabad", "work_mode": "onsite"}
+      }
+    },
+    {
+      "id": "a-r4",
+      "profile_id": "entry_ml_india",
+      "relevance_label": "relevant",
+      "eligibility_label": "eligible",
+      "label_note": "Applied AI role using confirmed Python, LLM and RAG evidence; unrestricted remote.",
+      "listing": {
+        "source": "eval",
+        "external_id": "a-r4",
+        "company": "Example GenAI",
+        "title": "Applied AI Engineer",
+        "description": "Requirements: Python, large language models, retrieval augmented generation. Preferred: FastAPI, Docker.",
+        "canonical_url": "https://example.com/eval/a-r4",
+        "location": {"work_mode": "remote"}
+      }
+    },
+    {
+      "id": "a-r5",
+      "profile_id": "entry_ml_india",
+      "relevance_label": "relevant",
+      "eligibility_label": "eligible",
+      "label_note": "Entry-level data scientist role matching confirmed Python, SQL, Pandas, scikit-learn and statistics.",
+      "listing": {
+        "source": "eval",
+        "external_id": "a-r5",
+        "company": "Example Analytics",
+        "title": "Data Scientist (Entry Level)",
+        "description": "Requirements: Python, SQL, Pandas, scikit-learn, statistics. Preferred: data visualization.",
+        "canonical_url": "https://example.com/eval/a-r5",
+        "location": {"country": "India", "city": "Bengaluru", "work_mode": "hybrid"}
+      }
+    },
+    {
+      "id": "a-r6",
+      "profile_id": "entry_ml_india",
+      "relevance_label": "relevant",
+      "eligibility_label": "eligible",
+      "label_note": "Intern role using confirmed Python and PyTorch; remote open to India.",
+      "listing": {
+        "source": "eval",
+        "external_id": "a-r6",
+        "company": "Example Research",
+        "title": "Machine Learning Intern",
+        "description": "Requirements: Python, PyTorch. Preferred: Git.",
+        "canonical_url": "https://example.com/eval/a-r6",
+        "location": {"work_mode": "remote", "eligible_countries": ["India"]}
+      }
+    },
+    {
+      "id": "a-r7",
+      "profile_id": "entry_ml_india",
+      "relevance_label": "relevant",
+      "eligibility_label": "eligible",
+      "label_note": "Junior NLP role matching confirmed Python, transformers and NLP skills; local to India.",
+      "listing": {
+        "source": "eval",
+        "external_id": "a-r7",
+        "company": "Language Tech",
+        "title": "Junior NLP Engineer",
+        "description": "Requirements: Python, transformers, natural language processing. Preferred: PyTorch.",
+        "canonical_url": "https://example.com/eval/a-r7",
+        "location": {"country": "India", "city": "Pune", "work_mode": "hybrid"}
+      }
+    },
+    {
+      "id": "a-r8",
+      "profile_id": "entry_ml_india",
+      "relevance_label": "relevant",
+      "eligibility_label": "eligible",
+      "label_note": "New-grad ML role matching confirmed Python, scikit-learn and Pandas; local to India.",
+      "listing": {
+        "source": "eval",
+        "external_id": "a-r8",
+        "company": "Example Products",
+        "title": "AI/ML Engineer - New Graduate",
+        "description": "Requirements: Python, scikit-learn, Pandas. Preferred: Docker.",
+        "canonical_url": "https://example.com/eval/a-r8",
+        "location": {"country": "India", "city": "Chennai", "work_mode": "onsite"}
+      }
+    },
+    {
+      "id": "a-r9",
+      "profile_id": "entry_ml_india",
+      "relevance_label": "relevant",
+      "eligibility_label": "eligible",
+      "label_note": "GenAI engineering role matching confirmed Python, LLM, RAG and FastAPI; local to India.",
+      "listing": {
+        "source": "eval",
+        "external_id": "a-r9",
+        "company": "Example Copilot",
+        "title": "GenAI Engineer",
+        "description": "Requirements: Python, large language models, retrieval augmented generation, FastAPI. Preferred: Docker.",
+        "canonical_url": "https://example.com/eval/a-r9",
+        "location": {"country": "India", "city": "Bengaluru", "work_mode": "hybrid"}
+      }
+    },
+    {
+      "id": "a-r10",
+      "profile_id": "entry_ml_india",
+      "relevance_label": "relevant",
+      "eligibility_label": "eligible",
+      "label_note": "Entry analytics role using confirmed SQL, Pandas, data visualization and data analysis.",
+      "listing": {
+        "source": "eval",
+        "external_id": "a-r10",
+        "company": "Example Retail",
+        "title": "Data Analyst (Junior)",
+        "description": "Requirements: SQL, Pandas, data visualization, data analysis. Preferred: statistics.",
+        "canonical_url": "https://example.com/eval/a-r10",
+        "location": {"work_mode": "remote", "eligible_countries": ["India"]}
+      }
+    },
+    {
+      "id": "a-n1",
+      "profile_id": "entry_ml_india",
+      "relevance_label": "not_relevant",
+      "eligibility_label": "ineligible",
+      "label_note": "Senior title blocks an entry-level candidate.",
+      "listing": {
+        "source": "eval",
+        "external_id": "a-n1",
+        "company": "Example Scale",
+        "title": "Senior Machine Learning Engineer",
+        "description": "Requirements: Python, PyTorch, Docker.",
+        "canonical_url": "https://example.com/eval/a-n1",
+        "location": {"country": "India", "city": "Bengaluru", "work_mode": "hybrid"}
+      }
+    },
+    {
+      "id": "a-n2",
+      "profile_id": "entry_ml_india",
+      "relevance_label": "not_relevant",
+      "eligibility_label": "ineligible",
+      "label_note": "Staff title blocks an entry-level candidate; data engineering stack mostly missing.",
+      "listing": {
+        "source": "eval",
+        "external_id": "a-n2",
+        "company": "Example Cloud",
+        "title": "Staff Data Engineer",
+        "description": "Requirements: Spark, Kafka, SQL, AWS.",
+        "canonical_url": "https://example.com/eval/a-n2",
+        "location": {"work_mode": "remote"}
+      }
+    },
+    {
+      "id": "a-n3",
+      "profile_id": "entry_ml_india",
+      "relevance_label": "not_relevant",
+      "eligibility_label": "eligible",
+      "label_note": "Backend Java role; candidate lacks Java and Spring Boot.",
+      "listing": {
+        "source": "eval",
+        "external_id": "a-n3",
+        "company": "Example Services",
+        "title": "Backend Java Developer",
+        "description": "Requirements: Java, Spring Boot, SQL. Preferred: Docker.",
+        "canonical_url": "https://example.com/eval/a-n3",
+        "location": {"country": "India", "city": "Bengaluru", "work_mode": "onsite"}
+      }
+    },
+    {
+      "id": "a-n4",
+      "profile_id": "entry_ml_india",
+      "relevance_label": "not_relevant",
+      "eligibility_label": "needs_review",
+      "label_note": "Frontend role with missing JavaScript/React skills; onsite in Germany creates a relocation review.",
+      "listing": {
+        "source": "eval",
+        "external_id": "a-n4",
+        "company": "Example Web",
+        "title": "Frontend Engineer",
+        "description": "Requirements: JavaScript, React, TypeScript. Preferred: Git.",
+        "canonical_url": "https://example.com/eval/a-n4",
+        "location": {"country": "Germany", "city": "Berlin", "work_mode": "onsite"}
+      }
+    },
+    {
+      "id": "a-n5",
+      "profile_id": "entry_ml_india",
+      "relevance_label": "not_relevant",
+      "eligibility_label": "eligible",
+      "label_note": "Data engineering role missing core Spark and Kafka evidence.",
+      "listing": {
+        "source": "eval",
+        "external_id": "a-n5",
+        "company": "Example Data",
+        "title": "Data Engineer",
+        "description": "Requirements: Spark, Kafka, SQL, Python. Preferred: AWS.",
+        "canonical_url": "https://example.com/eval/a-n5",
+        "location": {"country": "India", "city": "Bengaluru", "work_mode": "hybrid"}
+      }
+    },
+    {
+      "id": "a-n6",
+      "profile_id": "entry_ml_india",
+      "relevance_label": "not_relevant",
+      "eligibility_label": "needs_review",
+      "label_note": "DevOps role missing Kubernetes/AWS/Linux; work authorization flag requires review.",
+      "listing": {
+        "source": "eval",
+        "external_id": "a-n6",
+        "company": "Example Infra",
+        "title": "DevOps Engineer",
+        "description": "Requirements: Kubernetes, Docker, AWS, Linux.",
+        "canonical_url": "https://example.com/eval/a-n6",
+        "location": {"country": "India", "city": "Bengaluru", "work_mode": "hybrid", "work_authorization_required": true}
+      }
+    },
+    {
+      "id": "a-n7",
+      "profile_id": "entry_ml_india",
+      "relevance_label": "not_relevant",
+      "eligibility_label": "eligible",
+      "label_note": "Program management role mentioning Python and SQL incidentally; not an engineering role.",
+      "listing": {
+        "source": "eval",
+        "external_id": "a-n7",
+        "company": "Example Corp",
+        "title": "Technical Program Manager, AI",
+        "description": "Requirements: Python, SQL, stakeholder communication, roadmap planning.",
+        "canonical_url": "https://example.com/eval/a-n7",
+        "location": {"country": "India", "city": "Bengaluru", "work_mode": "hybrid"}
+      }
+    },
+    {
+      "id": "a-n8",
+      "profile_id": "entry_ml_india",
+      "relevance_label": "not_relevant",
+      "eligibility_label": "ineligible",
+      "label_note": "Four years of research experience blocks an entry-level candidate.",
+      "listing": {
+        "source": "eval",
+        "external_id": "a-n8",
+        "company": "Example Research",
+        "title": "Research Scientist, Computer Vision",
+        "description": "Requirements: Python, PyTorch, computer vision. 4+ years of research experience.",
+        "canonical_url": "https://example.com/eval/a-n8",
+        "location": {"country": "India", "city": "Bengaluru", "work_mode": "onsite"}
+      }
+    },
+    {
+      "id": "a-n9",
+      "profile_id": "entry_ml_india",
+      "relevance_label": "not_relevant",
+      "eligibility_label": "ineligible",
+      "label_note": "US-only remote role excludes a candidate located in India.",
+      "listing": {
+        "source": "eval",
+        "external_id": "a-n9",
+        "company": "Example US",
+        "title": "Machine Learning Engineer (Remote - US)",
+        "description": "Requirements: Python, PyTorch, Docker.",
+        "canonical_url": "https://example.com/eval/a-n9",
+        "location": {"work_mode": "remote", "eligible_countries": ["United States"]}
+      }
+    },
+    {
+      "id": "a-n10",
+      "profile_id": "entry_ml_india",
+      "relevance_label": "not_relevant",
+      "eligibility_label": "eligible",
+      "label_note": "Android role; candidate lacks Kotlin and Java.",
+      "listing": {
+        "source": "eval",
+        "external_id": "a-n10",
+        "company": "Example Mobile",
+        "title": "Android Developer",
+        "description": "Requirements: Kotlin, Java, Git. Preferred: Docker.",
+        "canonical_url": "https://example.com/eval/a-n10",
+        "location": {"country": "India", "city": "Bengaluru", "work_mode": "hybrid"}
+      }
+    },
+    {
+      "id": "b-r1",
+      "profile_id": "mid_data_remote_eu",
+      "relevance_label": "relevant",
+      "eligibility_label": "eligible",
+      "label_note": "Data engineer role matching confirmed Python, SQL, Spark and Kafka.",
+      "listing": {
+        "source": "eval",
+        "external_id": "b-r1",
+        "company": "Example Data",
+        "title": "Data Engineer",
+        "description": "Requirements: Python, SQL, Spark, Kafka. Preferred: AWS, Docker.",
+        "canonical_url": "https://example.com/eval/b-r1",
+        "location": {"work_mode": "remote"}
+      }
+    },
+    {
+      "id": "b-r2",
+      "profile_id": "mid_data_remote_eu",
+      "relevance_label": "relevant",
+      "eligibility_label": "eligible",
+      "label_note": "Analytics engineering role matching SQL, Python, data analysis and visualization; local to Berlin.",
+      "listing": {
+        "source": "eval",
+        "external_id": "b-r2",
+        "company": "Example Analytics",
+        "title": "Analytics Engineer",
+        "description": "Requirements: SQL, Python, data analysis, data visualization. Preferred: Pandas.",
+        "canonical_url": "https://example.com/eval/b-r2",
+        "location": {"country": "Germany", "city": "Berlin", "work_mode": "hybrid"}
+      }
+    },
+    {
+      "id": "b-r3",
+      "profile_id": "mid_data_remote_eu",
+      "relevance_label": "relevant",
+      "eligibility_label": "eligible",
+      "label_note": "MLOps role matching Python, Docker, Kubernetes, AWS and model deployment; unrestricted remote.",
+      "listing": {
+        "source": "eval",
+        "external_id": "b-r3",
+        "company": "Example ML Platform",
+        "title": "MLOps Engineer",
+        "description": "Requirements: Python, Docker, Kubernetes, AWS, model deployment. Preferred: Linux.",
+        "canonical_url": "https://example.com/eval/b-r3",
+        "location": {"work_mode": "remote"}
+      }
+    },
+    {
+      "id": "b-r4",
+      "profile_id": "mid_data_remote_eu",
+      "relevance_label": "relevant",
+      "eligibility_label": "eligible",
+      "label_note": "Streaming role matching Kafka, Spark, Python and AWS; unrestricted remote.",
+      "listing": {
+        "source": "eval",
+        "external_id": "b-r4",
+        "company": "Example Stream",
+        "title": "Streaming Data Engineer",
+        "description": "Requirements: Kafka, Spark, Python, AWS. Preferred: Docker.",
+        "canonical_url": "https://example.com/eval/b-r4",
+        "location": {"work_mode": "remote"}
+      }
+    },
+    {
+      "id": "b-r5",
+      "profile_id": "mid_data_remote_eu",
+      "relevance_label": "relevant",
+      "eligibility_label": "eligible",
+      "label_note": "BI data engineering role matching SQL, Python and data analysis; local to Berlin.",
+      "listing": {
+        "source": "eval",
+        "external_id": "b-r5",
+        "company": "Example BI",
+        "title": "BI Data Engineer",
+        "description": "Requirements: SQL, Python, data analysis. Preferred: data visualization.",
+        "canonical_url": "https://example.com/eval/b-r5",
+        "location": {"country": "Germany", "city": "Berlin", "work_mode": "onsite"}
+      }
+    },
+    {
+      "id": "b-r6",
+      "profile_id": "mid_data_remote_eu",
+      "relevance_label": "relevant",
+      "eligibility_label": "eligible",
+      "label_note": "Platform role matching Python, SQL, Docker, Kubernetes and Linux; unrestricted remote.",
+      "listing": {
+        "source": "eval",
+        "external_id": "b-r6",
+        "company": "Example Platform",
+        "title": "Platform Data Engineer",
+        "description": "Requirements: Python, SQL, Docker, Kubernetes, Linux. Preferred: Git.",
+        "canonical_url": "https://example.com/eval/b-r6",
+        "location": {"work_mode": "remote"}
+      }
+    },
+    {
+      "id": "b-r7",
+      "profile_id": "mid_data_remote_eu",
+      "relevance_label": "relevant",
+      "eligibility_label": "eligible",
+      "label_note": "Contract data role matching Python, SQL and Kafka; unrestricted remote.",
+      "listing": {
+        "source": "eval",
+        "external_id": "b-r7",
+        "company": "Example Contract",
+        "title": "Data Engineer (Contract)",
+        "description": "Requirements: Python, SQL, Kafka. Preferred: Git.",
+        "canonical_url": "https://example.com/eval/b-r7",
+        "location": {"work_mode": "remote"}
+      }
+    },
+    {
+      "id": "b-r8",
+      "profile_id": "mid_data_remote_eu",
+      "relevance_label": "relevant",
+      "eligibility_label": "eligible",
+      "label_note": "ML platform role matching Python, Docker, Kubernetes, model deployment and AWS; local to Berlin.",
+      "listing": {
+        "source": "eval",
+        "external_id": "b-r8",
+        "company": "Example ML Infra",
+        "title": "Machine Learning Platform Engineer",
+        "description": "Requirements: Python, Docker, Kubernetes, model deployment, AWS. Preferred: MLOps.",
+        "canonical_url": "https://example.com/eval/b-r8",
+        "location": {"country": "Germany", "city": "Berlin", "work_mode": "hybrid"}
+      }
+    },
+    {
+      "id": "b-r9",
+      "profile_id": "mid_data_remote_eu",
+      "relevance_label": "relevant",
+      "eligibility_label": "eligible",
+      "label_note": "Five-year requirement is within dated experience plus the two-year tolerance; skills align.",
+      "listing": {
+        "source": "eval",
+        "external_id": "b-r9",
+        "company": "Example Senior Data",
+        "title": "Data Engineer, 5+ Years Experience",
+        "description": "Requirements: Python, SQL, Spark, Kafka. 5+ years of experience.",
+        "canonical_url": "https://example.com/eval/b-r9",
+        "location": {"work_mode": "remote"}
+      }
+    },
+    {
+      "id": "b-r10",
+      "profile_id": "mid_data_remote_eu",
+      "relevance_label": "relevant",
+      "eligibility_label": "eligible",
+      "label_note": "Mid-level data role matching confirmed Kafka, Spark, Python, SQL and Docker; local to Berlin.",
+      "listing": {
+        "source": "eval",
+        "external_id": "b-r10",
+        "company": "Example Mid",
+        "title": "Data Engineer (Mid-Level)",
+        "description": "Requirements: Python, SQL, Kafka, Spark. Preferred: Docker.",
+        "canonical_url": "https://example.com/eval/b-r10",
+        "location": {"country": "Germany", "city": "Berlin", "work_mode": "hybrid"},
+        "seniority": "mid"
+      }
+    },
+    {
+      "id": "b-n1",
+      "profile_id": "mid_data_remote_eu",
+      "relevance_label": "not_relevant",
+      "eligibility_label": "eligible",
+      "label_note": "NLP data scientist role; candidate lacks PyTorch, NLP and LLM evidence.",
+      "listing": {
+        "source": "eval",
+        "external_id": "b-n1",
+        "company": "Example NLP",
+        "title": "Data Scientist, NLP",
+        "description": "Requirements: Python, PyTorch, natural language processing, large language models.",
+        "canonical_url": "https://example.com/eval/b-n1",
+        "location": {"work_mode": "remote"}
+      }
+    },
+    {
+      "id": "b-n2",
+      "profile_id": "mid_data_remote_eu",
+      "relevance_label": "not_relevant",
+      "eligibility_label": "eligible",
+      "label_note": "Frontend role; candidate lacks JavaScript, React and TypeScript.",
+      "listing": {
+        "source": "eval",
+        "external_id": "b-n2",
+        "company": "Example Web",
+        "title": "Frontend Engineer",
+        "description": "Requirements: JavaScript, React, TypeScript. Preferred: Git.",
+        "canonical_url": "https://example.com/eval/b-n2",
+        "location": {"work_mode": "remote"}
+      }
+    },
+    {
+      "id": "b-n3",
+      "profile_id": "mid_data_remote_eu",
+      "relevance_label": "not_relevant",
+      "eligibility_label": "eligible",
+      "label_note": "Backend Java role; candidate lacks Java and Spring Boot; local to Berlin.",
+      "listing": {
+        "source": "eval",
+        "external_id": "b-n3",
+        "company": "Example Services",
+        "title": "Backend Java Engineer",
+        "description": "Requirements: Java, Spring Boot, SQL, Docker.",
+        "canonical_url": "https://example.com/eval/b-n3",
+        "location": {"country": "Germany", "city": "Berlin", "work_mode": "hybrid"}
+      }
+    },
+    {
+      "id": "b-n4",
+      "profile_id": "mid_data_remote_eu",
+      "relevance_label": "not_relevant",
+      "eligibility_label": "eligible",
+      "label_note": "iOS role; candidate lacks Swift, Objective-C and Xcode; local to Berlin.",
+      "listing": {
+        "source": "eval",
+        "external_id": "b-n4",
+        "company": "Example Mobile",
+        "title": "iOS Developer",
+        "description": "Requirements: Swift, Objective-C, Xcode.",
+        "canonical_url": "https://example.com/eval/b-n4",
+        "location": {"country": "Germany", "city": "Berlin", "work_mode": "onsite"}
+      }
+    },
+    {
+      "id": "b-n5",
+      "profile_id": "mid_data_remote_eu",
+      "relevance_label": "not_relevant",
+      "eligibility_label": "eligible",
+      "label_note": "Program management role mentioning Python and SQL incidentally; not a data engineering role.",
+      "listing": {
+        "source": "eval",
+        "external_id": "b-n5",
+        "company": "Example Corp",
+        "title": "Technical Program Manager, Data",
+        "description": "Requirements: Python, SQL, stakeholder communication, roadmap planning.",
+        "canonical_url": "https://example.com/eval/b-n5",
+        "location": {"country": "Germany", "city": "Berlin", "work_mode": "hybrid"}
+      }
+    },
+    {
+      "id": "b-n6",
+      "profile_id": "mid_data_remote_eu",
+      "relevance_label": "not_relevant",
+      "eligibility_label": "ineligible",
+      "label_note": "Nine years of experience exceeds dated experience plus the two-year tolerance.",
+      "listing": {
+        "source": "eval",
+        "external_id": "b-n6",
+        "company": "Example Principal",
+        "title": "Data Engineer, 9+ Years Experience",
+        "description": "Requirements: Python, SQL. 9+ years of experience.",
+        "canonical_url": "https://example.com/eval/b-n6",
+        "location": {"work_mode": "remote"}
+      }
+    },
+    {
+      "id": "b-n7",
+      "profile_id": "mid_data_remote_eu",
+      "relevance_label": "not_relevant",
+      "eligibility_label": "eligible",
+      "label_note": "Staff-level data role is above the candidate's mid level; hard rules only block entry-level candidates.",
+      "listing": {
+        "source": "eval",
+        "external_id": "b-n7",
+        "company": "Example Staff",
+        "title": "Staff Data Engineer",
+        "description": "Requirements: Python, SQL, Spark, Kafka.",
+        "canonical_url": "https://example.com/eval/b-n7",
+        "location": {"country": "Germany", "city": "Berlin", "work_mode": "hybrid"}
+      }
+    },
+    {
+      "id": "b-n8",
+      "profile_id": "mid_data_remote_eu",
+      "relevance_label": "not_relevant",
+      "eligibility_label": "ineligible",
+      "label_note": "US-only remote role excludes Berlin; also missing PyTorch and computer vision.",
+      "listing": {
+        "source": "eval",
+        "external_id": "b-n8",
+        "company": "Example US",
+        "title": "Machine Learning Engineer, Computer Vision (US Remote)",
+        "description": "Requirements: Python, PyTorch, computer vision.",
+        "canonical_url": "https://example.com/eval/b-n8",
+        "location": {"work_mode": "remote", "eligible_countries": ["United States"]}
+      }
+    },
+    {
+      "id": "b-n9",
+      "profile_id": "mid_data_remote_eu",
+      "relevance_label": "not_relevant",
+      "eligibility_label": "eligible",
+      "label_note": "Embedded role; candidate lacks C and C++ evidence; local to Berlin.",
+      "listing": {
+        "source": "eval",
+        "external_id": "b-n9",
+        "company": "Example Embedded",
+        "title": "Embedded Software Engineer",
+        "description": "Requirements: C, C++, Linux.",
+        "canonical_url": "https://example.com/eval/b-n9",
+        "location": {"country": "Germany", "city": "Berlin", "work_mode": "onsite"}
+      }
+    },
+    {
+      "id": "b-n10",
+      "profile_id": "mid_data_remote_eu",
+      "relevance_label": "not_relevant",
+      "eligibility_label": "needs_review",
+      "label_note": "Security engineering role mentions Linux, AWS and Python incidentally; work authorization flag needs review.",
+      "listing": {
+        "source": "eval",
+        "external_id": "b-n10",
+        "company": "Example Security",
+        "title": "Security Engineer",
+        "description": "Requirements: Linux, AWS, Python, security tooling.",
+        "canonical_url": "https://example.com/eval/b-n10",
+        "location": {"work_mode": "remote", "eligible_countries": ["Germany"], "work_authorization_required": true}
+      }
+    }
+  ]
+}

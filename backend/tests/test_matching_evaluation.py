@@ -1,8 +1,10 @@
-"""Fixed evaluation cases for extraction + matching.
+"""Evaluation dataset and regression cases for extraction + matching.
 
-These synthetic cases are the regression dataset from the spec: if a
-taxonomy, extraction, or scoring change alters these outcomes, the test
-failure is the signal to review before shipping.
+The labelled dataset lives in ``backend/evaluation/matching_dataset.json``
+and is documented in ``docs/matching-evaluation.md``. These synthetic cases
+are small and hand-curated: if a taxonomy, extraction, or scoring change
+alters these outcomes, the failure is the signal to review the metric change
+and update the documentation before shipping.
 """
 
 from app.domain.candidate import (
@@ -15,6 +17,11 @@ from app.domain.eligibility import EligibilityStatus
 from app.domain.jobs import JobListing, JobLocation, WorkMode
 from app.domain.matching import match_job
 from app.domain.requirements import RequirementType, extract_requirements
+from app.evaluation.matching_eval import (
+    EvaluationReport,
+    evaluate_dataset,
+    load_dataset,
+)
 
 CONFIRMED = VerificationStatus.CANDIDATE_CONFIRMED
 
@@ -107,3 +114,57 @@ def test_scores_reproducible_for_same_inputs() -> None:
 
     assert first == second
     assert first.scoring_version == "matching-v1"
+
+
+def _report() -> EvaluationReport:
+    return evaluate_dataset(load_dataset())
+
+
+def test_labelled_dataset_is_complete_and_balanced() -> None:
+    dataset = load_dataset()
+    profile_ids = {profile.id for profile in dataset.profiles}
+    assert len(profile_ids) >= 2
+    assert len(dataset.cases) == 40
+    assert len({case.id for case in dataset.cases}) == len(dataset.cases)
+    for profile_id in profile_ids:
+        cases = [case for case in dataset.cases if case.profile_id == profile_id]
+        assert len(cases) == 20
+        assert sum(1 for case in cases if case.relevance_label == "relevant") == 10
+        assert sum(1 for case in cases if case.relevance_label == "not_relevant") == 10
+        assert all(case.label_note for case in cases)
+
+
+def test_evaluation_report_is_reproducible() -> None:
+    assert _report() == _report()
+
+
+def test_pinned_matching_v1_metrics() -> None:
+    report = _report()
+    by_profile = {profile.profile_id: profile for profile in report.profiles}
+
+    assert report.dataset_version == "1.0"
+    assert report.scoring_version == "matching-v1"
+    assert report.macro_precision_at_5 == 0.9
+    assert report.macro_precision_at_10 == 0.7
+
+    entry = by_profile["entry_ml_india"]
+    assert entry.precision_at_5 == 0.8
+    assert entry.precision_at_10 == 0.7
+    assert entry.false_positive_count == 7
+    assert entry.false_positive_rate == 0.7
+    assert entry.eligibility_accuracy == 1.0
+
+    mid = by_profile["mid_data_remote_eu"]
+    assert mid.precision_at_5 == 1.0
+    assert mid.precision_at_10 == 0.7
+    assert mid.false_positive_count == 7
+    assert mid.false_positive_rate == 0.7
+    assert mid.eligibility_accuracy == 1.0
+
+    assert report.eligibility.correct == 40
+    assert report.eligibility.total == 40
+    assert report.eligibility.accuracy == 1.0
+    assert report.eligibility.ineligible_total == 6
+    assert report.eligibility.ineligible_missed == 0
+    assert report.eligibility.confusion["ineligible"]["ineligible"] == 6
+    assert report.eligibility.confusion["needs_review"]["needs_review"] == 3
