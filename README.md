@@ -161,6 +161,20 @@ test (`backend/tests/test_end_to_end_workflow.py`) that uploads a synthetic
 resume, reviews claims one by one, discovers fixture jobs, matches, tailors,
 checks factuality, and approves an application.
 
+PostgreSQL integration tests (`backend/tests/test_postgres_integration.py`) are
+skipped unless `CAREEROS_TEST_POSTGRES_URL` is set. They connect to the
+`postgres` maintenance database, create a throwaway database for each test, and
+drop it afterwards. The database named in the URL supplies connection settings
+only and is not modified, but the role still needs permission to create and
+drop databases. CI runs these tests against a `postgres:16` service on every
+push and pull request.
+
+```powershell
+pip install -e "backend[dev,postgres]"
+$env:CAREEROS_TEST_POSTGRES_URL = "postgresql+psycopg://postgres:postgres@localhost:5432/postgres"
+python -m pytest backend/tests/test_postgres_integration.py
+```
+
 ### Database changes
 
 The schema is managed with Alembic; migrations live in `backend/migrations/versions/`.
