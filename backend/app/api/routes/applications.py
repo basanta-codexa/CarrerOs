@@ -9,6 +9,7 @@ from app.domain.applications import (
     Application,
     ApplicationStatus,
     ApplicationTransitionError,
+    InvalidResumeEditError,
 )
 from app.services.applications import (
     ApplicationNotFoundError,
@@ -32,6 +33,10 @@ class ApprovalRequest(BaseModel):
 
 class RejectionRequest(BaseModel):
     reason: str | None = Field(default=None, max_length=2000)
+
+
+class ResumeEditRequest(BaseModel):
+    markdown: str = Field(min_length=1, max_length=100000)
 
 
 @router.post("", response_model=Application)
@@ -61,6 +66,23 @@ def get_application(application_id: int, session: SessionDep) -> Application:
         return ApplicationService(session).get(application_id)
     except ApplicationNotFoundError as exc:
         raise HTTPException(status_code=404, detail="application not found") from exc
+
+
+@router.patch("/{application_id}/resume", response_model=Application)
+def edit_application_resume(
+    application_id: int,
+    request: ResumeEditRequest,
+    session: SessionDep,
+) -> Application:
+    service = ApplicationService(session)
+    try:
+        return service.edit_resume(application_id, markdown=request.markdown)
+    except ApplicationNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="application not found") from exc
+    except InvalidResumeEditError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ApplicationTransitionError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @router.post("/{application_id}/approve", response_model=Application)

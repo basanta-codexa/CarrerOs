@@ -154,6 +154,7 @@ def test_list_filters_by_job_and_status(factory) -> None:
             _application(
                 job_id,
                 profile_version=2,
+                resume_markdown="other",
                 resume_sha256=resume_digest("other"),
             )
         )

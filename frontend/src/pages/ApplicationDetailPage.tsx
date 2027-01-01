@@ -92,6 +92,11 @@ export default function ApplicationDetailPage() {
   const [action, setAction] = useState<ActionState>({ kind: 'idle' })
   const [note, setNote] = useState('')
   const [copied, setCopied] = useState(false)
+  const [editingResume, setEditingResume] = useState(false)
+  const [resumeDraft, setResumeDraft] = useState('')
+  const [resumeSaving, setResumeSaving] = useState(false)
+  const [resumeError, setResumeError] = useState<string | null>(null)
+  const [resumeNotice, setResumeNotice] = useState<string | null>(null)
 
   const current =
     loadState.applicationId === applicationId &&
@@ -138,6 +143,54 @@ export default function ApplicationDetailPage() {
       setCopied(true)
     } catch {
       setCopied(false)
+    }
+  }
+
+  function startEditingResume() {
+    if (!application) return
+    setResumeDraft(application.resume_markdown)
+    setResumeError(null)
+    setResumeNotice(null)
+    setAction({ kind: 'idle' })
+    setEditingResume(true)
+  }
+
+  async function saveResume() {
+    if (!application || resumeSaving) return
+    if (!resumeDraft.trim()) {
+      setResumeError('Resume markdown cannot be empty.')
+      return
+    }
+    setResumeSaving(true)
+    setResumeError(null)
+    setResumeNotice(null)
+    try {
+      const wasApproved = application.status === 'approved'
+      const updated = await api.editApplicationResume(
+        application.id,
+        resumeDraft,
+      )
+      setLoadState({
+        applicationId,
+        reloadKey,
+        application: updated,
+        error: null,
+        notFound: false,
+      })
+      setEditingResume(false)
+      setResumeNotice(
+        wasApproved && updated.status === 'ready_for_review'
+          ? 'Resume changed. Your previous approval was cleared — review the new content and approve it again.'
+          : 'Resume saved with a new content hash. Review it before approving.',
+      )
+    } catch (err) {
+      setResumeError(
+        err instanceof ApiError
+          ? err.message
+          : 'Could not save the resume edit. Please try again.',
+      )
+    } finally {
+      setResumeSaving(false)
     }
   }
 
@@ -232,23 +285,96 @@ export default function ApplicationDetailPage() {
           <section className="card card-pad" aria-label="Prepared resume">
             <div className="panel-header">
               <h2 className="panel-title">Prepared resume</h2>
-              <button
-                type="button"
-                className="btn btn--sm"
-                onClick={() => copyMarkdown(application.resume_markdown)}
-              >
-                {copied ? 'Copied' : 'Copy Markdown'}
-              </button>
+              <div className="chips-row">
+                {!editingResume &&
+                  (application.status === 'ready_for_review' ||
+                    application.status === 'approved') && (
+                    <button
+                      type="button"
+                      className="btn btn--sm"
+                      onClick={startEditingResume}
+                    >
+                      Edit resume
+                    </button>
+                  )}
+                {!editingResume && (
+                  <button
+                    type="button"
+                    className="btn btn--sm"
+                    onClick={() => copyMarkdown(application.resume_markdown)}
+                  >
+                    {copied ? 'Copied' : 'Copy Markdown'}
+                  </button>
+                )}
+              </div>
             </div>
-            <pre className="resume-preview" style={{ marginTop: 0 }}>
-              {application.resume_markdown}
-            </pre>
-            <p className="text-tertiary text-xs" style={{ marginTop: 10 }}>
-              SHA-256{' '}
-              <span className="hash-value" title={application.resume_sha256}>
-                {shortHash(application.resume_sha256)}
-              </span>
-            </p>
+            {editingResume ? (
+              <div className="stack-col">
+                <label className="form-label" htmlFor="resume-markdown">
+                  Resume markdown
+                </label>
+                <textarea
+                  id="resume-markdown"
+                  className="textarea-input"
+                  rows={18}
+                  value={resumeDraft}
+                  onChange={(event) => setResumeDraft(event.target.value)}
+                />
+                {resumeError && (
+                  <div className="alert alert--error" role="alert">
+                    {resumeError}
+                  </div>
+                )}
+                <div className="chips-row">
+                  <button
+                    type="button"
+                    className="btn btn--primary btn--sm"
+                    disabled={resumeSaving}
+                    onClick={saveResume}
+                  >
+                    {resumeSaving ? 'Saving…' : 'Save resume'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--sm"
+                    disabled={resumeSaving}
+                    onClick={() => {
+                      setEditingResume(false)
+                      setResumeError(null)
+                    }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+                <p className="text-tertiary text-xs" style={{ margin: 0 }}>
+                  Saving recomputes the content hash. Editing an approved resume
+                  clears its approval until you review and approve the new text.
+                </p>
+              </div>
+            ) : (
+              <>
+                {resumeNotice && (
+                  <div
+                    className="alert alert--success"
+                    role="status"
+                    style={{ marginBottom: 12 }}
+                  >
+                    {resumeNotice}
+                  </div>
+                )}
+                <pre className="resume-preview" style={{ marginTop: 0 }}>
+                  {application.resume_markdown}
+                </pre>
+              </>
+            )}
+            {!editingResume && (
+              <p className="text-tertiary text-xs" style={{ marginTop: 10 }}>
+                SHA-256{' '}
+                <span className="hash-value" title={application.resume_sha256}>
+                  {shortHash(application.resume_sha256)}
+                </span>
+              </p>
+            )}
           </section>
 
           <section className="card card-pad" aria-label="Evidence summary">

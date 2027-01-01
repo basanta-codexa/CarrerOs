@@ -161,6 +161,69 @@ def test_reject_records_reason_and_is_terminal(tmp_path) -> None:
     )
 
 
+def test_edit_after_approval_invalidates_approval_and_allows_reapproval(
+    tmp_path,
+) -> None:
+    client = TestClient(_app(tmp_path))
+    prepared = client.post("/api/v1/applications", json={"job_id": 1}).json()
+    approved = client.post(
+        f"/api/v1/applications/{prepared['id']}/approve",
+        json={"note": "Reviewed, accurate"},
+    ).json()
+
+    new_markdown = approved["resume_markdown"] + "\nEdited line.\n"
+    response = client.patch(
+        f"/api/v1/applications/{prepared['id']}/resume",
+        json={"markdown": new_markdown},
+    )
+
+    assert response.status_code == 200
+    edited = response.json()
+    assert edited["status"] == "ready_for_review"
+    assert edited["resume_markdown"] == new_markdown
+    assert edited["resume_sha256"] != approved["resume_sha256"]
+    assert len(edited["resume_sha256"]) == 64
+    assert edited["approved_at"] is None
+    assert edited["approved_resume_sha256"] is None
+    assert edited["approval_note"] is None
+
+    reapproved = client.post(
+        f"/api/v1/applications/{prepared['id']}/approve",
+        json={"note": "Re-read the edited version"},
+    )
+    assert reapproved.status_code == 200
+    body = reapproved.json()
+    assert body["status"] == "approved"
+    assert body["approved_resume_sha256"] == edited["resume_sha256"]
+    assert body["approval_note"] == "Re-read the edited version"
+
+    same = client.patch(
+        f"/api/v1/applications/{prepared['id']}/resume",
+        json={"markdown": new_markdown},
+    ).json()
+    assert same["status"] == "approved"
+    assert same["resume_sha256"] == body["resume_sha256"]
+
+
+def test_edit_resume_validation_and_terminal_states(tmp_path) -> None:
+    client = TestClient(_app(tmp_path))
+    prepared = client.post("/api/v1/applications", json={"job_id": 1}).json()
+    url = f"/api/v1/applications/{prepared['id']}/resume"
+
+    assert client.patch(url, json={"markdown": "   "}).status_code == 422
+    assert (
+        client.patch(
+            "/api/v1/applications/999/resume", json={"markdown": "x"}
+        ).status_code
+        == 404
+    )
+
+    client.post(f"/api/v1/applications/{prepared['id']}/reject", json={"reason": "No"})
+    conflict = client.patch(url, json={"markdown": "# Changed"})
+    assert conflict.status_code == 409
+    assert "cannot edit" in conflict.json()["detail"]
+
+
 def test_list_filters_by_status(tmp_path) -> None:
     client = TestClient(_app(tmp_path))
     prepared = client.post("/api/v1/applications", json={"job_id": 1}).json()
@@ -183,3 +246,9 @@ def test_missing_records_return_404(tmp_path) -> None:
     assert client.get("/api/v1/applications/999").status_code == 404
     assert client.post("/api/v1/applications/999/approve").status_code == 404
     assert client.post("/api/v1/applications/999/reject").status_code == 404
+    assert (
+        client.patch(
+            "/api/v1/applications/999/resume", json={"markdown": "# x"}
+        ).status_code
+        == 404
+    )

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -16,6 +16,7 @@ vi.mock('../api/client', async (importOriginal) => {
       getApplication: vi.fn(),
       approveApplication: vi.fn(),
       rejectApplication: vi.fn(),
+      editApplicationResume: vi.fn(),
     },
   }
 })
@@ -23,6 +24,7 @@ vi.mock('../api/client', async (importOriginal) => {
 const getApplicationMock = vi.mocked(api.getApplication)
 const approveMock = vi.mocked(api.approveApplication)
 const rejectMock = vi.mocked(api.rejectApplication)
+const editResumeMock = vi.mocked(api.editApplicationResume)
 
 function makeApplication(
   overrides: Partial<Application> = {},
@@ -84,6 +86,7 @@ beforeEach(() => {
   getApplicationMock.mockReset()
   approveMock.mockReset()
   rejectMock.mockReset()
+  editResumeMock.mockReset()
 })
 
 describe('ApplicationDetailPage', () => {
@@ -182,5 +185,43 @@ describe('ApplicationDetailPage', () => {
     ).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Reject' })).toBeNull()
+  })
+
+  it('edits an approved resume and requires re-approval', async () => {
+    const user = userEvent.setup()
+    getApplicationMock.mockResolvedValue(
+      makeApplication({
+        status: 'approved',
+        approved_at: '2026-12-28T01:00:00Z',
+        approved_resume_sha256: 'abc123hash',
+        approval_note: 'Looks good',
+      }),
+    )
+    const editedMarkdown = '# Demo Candidate\n\nUpdated resume'
+    editResumeMock.mockResolvedValue(
+      makeApplication({
+        status: 'ready_for_review',
+        resume_markdown: editedMarkdown,
+        resume_sha256: 'newhash',
+      }),
+    )
+
+    renderPage()
+    await screen.findByText(/Approved resume verified/)
+    await user.click(screen.getByRole('button', { name: 'Edit resume' }))
+
+    fireEvent.change(screen.getByLabelText('Resume markdown'), {
+      target: { value: editedMarkdown },
+    })
+    await user.click(screen.getByRole('button', { name: 'Save resume' }))
+
+    await waitFor(() =>
+      expect(editResumeMock).toHaveBeenCalledWith(5, editedMarkdown),
+    )
+    expect(
+      await screen.findByText(/previous approval was cleared/),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled()
+    expect(screen.queryByText(/Approved resume verified/)).toBeNull()
   })
 })

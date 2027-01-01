@@ -14,6 +14,7 @@ from app.domain.applications import (
     Application,
     ApplicationStatus,
     approve,
+    edit_resume,
     reject,
     resume_digest,
 )
@@ -106,3 +107,7 @@ class ApplicationService:
     def reject(self, application_id: int, *, reason: str | None = None) -> Application:
         application = self.get(application_id)
         return self._applications.save(reject(application, reason=reason))
+
+    def edit_resume(self, application_id: int, *, markdown: str) -> Application:
+        application = self.get(application_id)
+        return self._applications.save(edit_resume(application, markdown=markdown))

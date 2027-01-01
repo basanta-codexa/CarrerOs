@@ -125,6 +125,12 @@ export const api = {
       body: JSON.stringify(reason ? { reason } : {}),
     })
   },
+  editApplicationResume(id: number, markdown: string): Promise<Application> {
+    return request<Application>(`/api/v1/applications/${id}/resume`, {
+      method: 'PATCH',
+      body: JSON.stringify({ markdown }),
+    })
+  },
   getProfile(): Promise<CandidateProfile> {
     return request<CandidateProfile>('/api/v1/profile')
   },

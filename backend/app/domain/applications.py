@@ -9,8 +9,9 @@ invalidate the approval.
 import hashlib
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Self
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.domain.tailoring import ApprovedBullet
 
@@ -25,6 +26,10 @@ class ApplicationStatus(StrEnum):
 
 class ApplicationTransitionError(ValueError):
     """Raised when an application status change is not allowed."""
+
+
+class InvalidResumeEditError(ValueError):
+    """Raised when a resume edit is empty or otherwise invalid."""
 
 
 def _utcnow() -> datetime:
@@ -64,6 +69,61 @@ class Application(BaseModel):
     rejection_reason: str | None = None
     submitted_at: datetime | None = None
 
+    @model_validator(mode="after")
+    def _check_resume_digest(self) -> Self:
+        if self.resume_sha256 != resume_digest(self.resume_markdown):
+            raise ValueError("resume_sha256 does not match resume_markdown")
+        return self
+
+
+def edit_resume(
+    application: Application,
+    *,
+    markdown: str,
+    at: datetime | None = None,
+) -> Application:
+    """Replace the resume text and recompute its digest.
+
+    Editing an approved resume clears the approval record and returns the
+    application to review, so the candidate has to approve the exact new
+    content before submission is allowed again.
+    """
+    if not markdown.strip():
+        raise InvalidResumeEditError("resume markdown must not be empty")
+    if application.status not in {
+        ApplicationStatus.READY_FOR_REVIEW,
+        ApplicationStatus.APPROVED,
+    }:
+        raise ApplicationTransitionError(
+            f"cannot edit a resume in status {application.status.value!r}"
+        )
+    digest = resume_digest(markdown)
+    if digest == application.resume_sha256:
+        return application
+    now = at or _utcnow()
+    updates: dict[str, object] = {
+        "resume_markdown": markdown,
+        "resume_sha256": digest,
+        "updated_at": now,
+    }
+    if application.status == ApplicationStatus.APPROVED:
+        updates.update(
+            {
+                "status": ApplicationStatus.READY_FOR_REVIEW,
+                "approved_at": None,
+                "approved_resume_sha256": None,
+                "approval_note": None,
+            }
+        )
+    return application.model_copy(update=updates)
+
+
+def _check_digest(application: Application) -> None:
+    if application.resume_sha256 != resume_digest(application.resume_markdown):
+        raise ApplicationTransitionError(
+            "resume content does not match its recorded digest"
+        )
+
 
 def approve(
     application: Application,
@@ -80,6 +140,7 @@ def approve(
         raise ApplicationTransitionError(
             "cannot approve an application that failed factuality checks"
         )
+    _check_digest(application)
     now = at or _utcnow()
     return application.model_copy(
         update={
@@ -133,6 +194,7 @@ def mark_submitted(
             "submission requires an approved application, "
             f"not status {application.status.value!r}"
         )
+    _check_digest(application)
     if application.approved_resume_sha256 != application.resume_sha256:
         raise ApplicationTransitionError(
             "the resume changed after approval; re-approval is required"

@@ -6,7 +6,9 @@ from app.domain.applications import (
     Application,
     ApplicationStatus,
     ApplicationTransitionError,
+    InvalidResumeEditError,
     approve,
+    edit_resume,
     mark_submitted,
     reject,
     resume_digest,
@@ -105,3 +107,61 @@ def test_withdraw_only_from_approved() -> None:
 
     withdrawn = withdraw(approve(_application(), at=NOW), at=NOW)
     assert withdrawn.status == ApplicationStatus.WITHDRAWN
+
+
+def test_edit_updates_digest_and_requires_reapproval() -> None:
+    approved = approve(_application(), note="Looks accurate", at=NOW)
+    new_markdown = MARKDOWN + "- Added a project.\n"
+
+    edited = edit_resume(approved, markdown=new_markdown, at=NOW)
+
+    assert edited.status == ApplicationStatus.READY_FOR_REVIEW
+    assert edited.resume_markdown == new_markdown
+    assert edited.resume_sha256 == resume_digest(new_markdown)
+    assert edited.resume_sha256 != approved.resume_sha256
+    assert edited.approved_at is None
+    assert edited.approved_resume_sha256 is None
+    assert edited.approval_note is None
+
+    with pytest.raises(ApplicationTransitionError):
+        mark_submitted(
+            approved.model_copy(
+                update={
+                    "resume_markdown": new_markdown,
+                    "resume_sha256": resume_digest(new_markdown),
+                }
+            ),
+            at=NOW,
+        )
+
+    reapproved = approve(edited, note="Reviewed change", at=NOW)
+    assert reapproved.status == ApplicationStatus.APPROVED
+    assert reapproved.approved_resume_sha256 == edited.resume_sha256
+    submitted = mark_submitted(reapproved, at=NOW)
+    assert submitted.status == ApplicationStatus.SUBMITTED
+
+
+def test_edit_same_content_keeps_approval() -> None:
+    approved = approve(_application(), at=NOW)
+
+    edited = edit_resume(approved, markdown=MARKDOWN, at=NOW)
+
+    assert edited == approved
+
+
+def test_edit_rejects_blank_text_and_terminal_states() -> None:
+    with pytest.raises(InvalidResumeEditError):
+        edit_resume(_application(), markdown="   \n", at=NOW)
+
+    for application in (
+        reject(_application(), at=NOW),
+        mark_submitted(approve(_application(), at=NOW), at=NOW),
+        withdraw(approve(_application(), at=NOW), at=NOW),
+    ):
+        with pytest.raises(ApplicationTransitionError):
+            edit_resume(application, markdown=MARKDOWN + "x", at=NOW)
+
+
+def test_mismatched_resume_digest_is_rejected() -> None:
+    with pytest.raises(ValueError, match="does not match"):
+        _application(resume_sha256="0" * 64)
