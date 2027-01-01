@@ -44,8 +44,8 @@ def fake_probe(monkeypatch):
     return calls
 
 
-def _app(tmp_path, *, groq_key: str | None = None):
-    kwargs: dict = {}
+def _app(tmp_path, *, groq_key: str | None = None, **overrides):
+    kwargs: dict = dict(overrides)
     if groq_key is not None:
         kwargs["groq_api_key"] = groq_key
     app = create_app(
@@ -118,6 +118,7 @@ def test_smart_search_requires_profile_when_no_titles(tmp_path, fake_probe) -> N
     assert response.status_code == 202
     body = response.json()
     assert body["status"] == "failed"
+    assert body["attempts"] == 1
     assert "no candidate profile" in body["error"]
     assert body["result"] is None
     assert fake_probe == []
@@ -179,6 +180,7 @@ def test_smart_search_fallback_seeds_and_searches_all_segments(
 
     fetched = client.get(f"/api/v1/jobs/smart-search/runs/{run['id']}").json()
     assert fetched["status"] == "succeeded"
+    assert fetched["attempts"] == 1
     assert fetched["result"]["new"] == total_sources
     assert fetched["started_at"] is not None
     assert fetched["finished_at"] is not None
@@ -405,28 +407,187 @@ def test_smart_search_runs_in_background_and_rejects_a_second_active_run(
     assert body["request"]["titles"] == ["AI Engineer"]
 
 
-def test_runs_left_running_by_a_previous_process_are_failed_on_startup(
-    tmp_path,
+def test_durable_runner_retries_transient_failure_then_succeeds(
+    tmp_path, fake_probe, monkeypatch
 ) -> None:
+    import time
+
+    from app.services.smart_search import SmartSearchService
+
+    _install_fake_sources(monkeypatch)
+    calls: list[int] = []
+    real_run = SmartSearchService.run
+
+    def flaky_run(self, **kwargs):
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("temporary database blip")
+        return real_run(self, **kwargs)
+
+    monkeypatch.setattr(SmartSearchService, "run", flaky_run)
     settings = Settings(
         _env_file=None,
-        database_url=f"sqlite+pysqlite:///{tmp_path / 'stale.db'}",
+        database_url=f"sqlite+pysqlite:///{tmp_path / 'retry.db'}",
         storage_path=str(tmp_path / "files"),
+        search_run_max_attempts=3,
+        search_run_retry_delay_seconds=0.01,
     )
     app = create_app(settings)
+    _add_profile(app)
     with session_scope(app.state.session_factory) as session:
-        session.add(
-            SearchRunRecord(
-                status="running",
-                request_json={"titles": ["AI Engineer"]},
-                created_at=datetime.now(UTC),
-                started_at=datetime.now(UTC),
-            )
+        JobSourceRepository(session).add(
+            name="ashby:retry",
+            source_type="ashby",
+            configuration={
+                "board_name": "retry",
+                "company_name": "Retry Co",
+                "segment": "startup",
+            },
+        )
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/v1/jobs/smart-search",
+            json={
+                "titles": ["AI Engineer"],
+                "segments": ["startup"],
+                "seed_sources": False,
+            },
+        )
+        assert response.status_code == 202
+        run_id = response.json()["id"]
+
+        deadline = time.monotonic() + 10
+        body: dict = {}
+        while time.monotonic() < deadline:
+            body = client.get(f"/api/v1/jobs/smart-search/runs/{run_id}").json()
+            if body["status"] in {"succeeded", "failed"}:
+                break
+            time.sleep(0.02)
+
+        assert body["status"] == "succeeded"
+        assert body["attempts"] == 2
+        assert body["error"] is None
+        assert body["result"]["new"] == 1
+        assert len(calls) == 2
+
+
+def test_durable_runner_fails_after_configured_attempts(tmp_path, monkeypatch) -> None:
+    import time
+
+    from app.services.smart_search import SmartSearchService
+
+    calls: list[int] = []
+
+    def always_fails(self, **kwargs):
+        calls.append(1)
+        raise RuntimeError("upstream connection reset")
+
+    monkeypatch.setattr(SmartSearchService, "run", always_fails)
+    settings = Settings(
+        _env_file=None,
+        database_url=f"sqlite+pysqlite:///{tmp_path / 'exhaust.db'}",
+        storage_path=str(tmp_path / "files"),
+        search_run_max_attempts=2,
+        search_run_retry_delay_seconds=0.01,
+    )
+    app = create_app(settings)
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/v1/jobs/smart-search",
+            json={"titles": ["AI Engineer"], "segments": ["startup"]},
+        )
+        assert response.status_code == 202
+        run_id = response.json()["id"]
+
+        deadline = time.monotonic() + 10
+        body: dict = {}
+        while time.monotonic() < deadline:
+            body = client.get(f"/api/v1/jobs/smart-search/runs/{run_id}").json()
+            if body["status"] in {"succeeded", "failed"}:
+                break
+            time.sleep(0.02)
+
+        assert body["status"] == "failed"
+        assert body["attempts"] == 2
+        assert "upstream connection reset" in body["error"]
+        assert "failed after 2 attempts" in body["error"]
+        assert len(calls) == 2
+
+
+def test_startup_requeues_interrupted_runs_and_fails_exhausted_ones(
+    tmp_path, fake_probe, monkeypatch
+) -> None:
+    import time
+
+    _install_fake_sources(monkeypatch)
+    settings = Settings(
+        _env_file=None,
+        database_url=f"sqlite+pysqlite:///{tmp_path / 'recover.db'}",
+        storage_path=str(tmp_path / "files"),
+        search_run_max_attempts=3,
+        search_run_retry_delay_seconds=0.01,
+    )
+    app = create_app(settings)
+    _add_profile(app)
+    request = {
+        "titles": ["AI Engineer"],
+        "segments": ["startup"],
+        "seed_sources": False,
+    }
+    now = datetime.now(UTC)
+    with session_scope(app.state.session_factory) as session:
+        JobSourceRepository(session).add(
+            name="ashby:recover",
+            source_type="ashby",
+            configuration={
+                "board_name": "recover",
+                "company_name": "Recover Co",
+                "segment": "startup",
+            },
+        )
+        queued = SearchRunRepository(session).add(request)
+        running = SearchRunRecord(
+            status="running",
+            request_json=request,
+            attempts=1,
+            created_at=now,
+            started_at=now,
+        )
+        exhausted = SearchRunRecord(
+            status="running",
+            request_json=request,
+            attempts=3,
+            created_at=now,
+            started_at=now,
+        )
+        session.add_all([running, exhausted])
+        session.flush()
+        queued_id, running_id, exhausted_id = (
+            queued.id,
+            running.id,
+            exhausted.id,
         )
 
     restarted = create_app(settings)
+    with TestClient(restarted) as client:
+        deadline = time.monotonic() + 10
+        bodies: dict[int, dict] = {}
+        while time.monotonic() < deadline:
+            bodies = {
+                run_id: client.get(f"/api/v1/jobs/smart-search/runs/{run_id}").json()
+                for run_id in (queued_id, running_id, exhausted_id)
+            }
+            if all(row["status"] in {"succeeded", "failed"} for row in bodies.values()):
+                break
+            time.sleep(0.02)
 
-    with session_scope(restarted.state.session_factory) as session:
-        record = SearchRunRepository(session).list_recent(1)[0]
-        assert record.status == "failed"
-        assert "interrupted" in record.error
+        assert bodies[queued_id]["status"] == "succeeded"
+        assert bodies[queued_id]["attempts"] == 1
+        assert bodies[running_id]["status"] == "succeeded"
+        assert bodies[running_id]["attempts"] == 2
+        assert bodies[exhausted_id]["status"] == "failed"
+        assert bodies[exhausted_id]["attempts"] == 3
+        assert (
+            "interrupted by server restart after 3 attempts"
+            in (bodies[exhausted_id]["error"])
+        )

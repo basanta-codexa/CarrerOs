@@ -65,6 +65,7 @@ function makeRun(overrides: Partial<SearchRunStatus> = {}): SearchRunStatus {
   return {
     id: 4,
     status: 'running',
+    attempts: 1,
     request: { segments: ['startup'] },
     result: null,
     error: null,

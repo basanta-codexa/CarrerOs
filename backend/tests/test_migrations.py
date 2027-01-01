@@ -38,6 +38,10 @@ def test_fresh_database_is_created_at_head_revision(tmp_path) -> None:
         "search_runs",
     } <= tables
     assert "alembic_version" in tables
+    search_run_columns = {
+        column["name"] for column in inspect(engine).get_columns("search_runs")
+    }
+    assert {"attempts", "next_attempt_at"} <= search_run_columns
     assert _current_revision(engine) == _head_revision()
 
 

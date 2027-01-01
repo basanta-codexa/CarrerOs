@@ -93,6 +93,8 @@ that matter:
 | `FRONTEND_DIST_PATH` | `frontend/dist` | Built UI the backend serves; point elsewhere if you build separately |
 | `CAREEROS_API_TOKEN` | unset | Shared bearer token for `/api/v1`. Unset means only localhost clients are allowed |
 | `RATE_LIMIT_PER_MINUTE` | `240` | Per-client request cap on `/api/v1`; `0` disables it |
+| `SEARCH_RUN_MAX_ATTEMPTS` | `3` | Attempts before an unexpected smart-search failure is final |
+| `SEARCH_RUN_RETRY_DELAY_SECONDS` | `2` | Delay before retrying a failed smart-search run |
 | `GROQ_API_KEY` | unset | Enables AI-planned search titles |
 | `GROQ_MODEL` | `openai/gpt-oss-20b` | Any Groq chat model with JSON mode works |
 | `LOG_LEVEL` | `INFO` | JSON logs, one object per line |

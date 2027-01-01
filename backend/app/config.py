@@ -32,6 +32,10 @@ class Settings(BaseSettings):
     api_token: SecretStr | None = Field(default=None, repr=False)
     rate_limit_per_minute: int = Field(default=240, ge=0, le=100000)
 
+    # Durable smart-search runner: retry unexpected failures with a delay.
+    search_run_max_attempts: int = Field(default=3, ge=1, le=10)
+    search_run_retry_delay_seconds: float = Field(default=2.0, ge=0, le=3600)
+
     # Groq (OpenAI-compatible) powers AI-generated job search queries.
     groq_api_key: SecretStr | None = Field(default=None, repr=False)
     groq_model: str = "openai/gpt-oss-20b"

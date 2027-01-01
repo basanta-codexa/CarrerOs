@@ -242,6 +242,7 @@ class SmartSearchResponse(BaseModel):
 class SmartSearchRunStatus(BaseModel):
     id: int
     status: str
+    attempts: int = 0
     request: SmartSearchRequest
     result: SmartSearchResponse | None = None
     error: str | None = None
@@ -254,6 +255,7 @@ def _run_status(record: SearchRunRecord) -> SmartSearchRunStatus:
     return SmartSearchRunStatus(
         id=record.id,
         status=record.status,
+        attempts=record.attempts,
         request=SmartSearchRequest.model_validate(record.request_json),
         result=(
             SmartSearchResponse.model_validate(record.result_json)

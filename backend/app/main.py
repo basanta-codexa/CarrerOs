@@ -1,4 +1,6 @@
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
@@ -17,7 +19,7 @@ from app.logging_config import configure_logging
 from app.services.file_storage import LocalFileStorage
 from app.services.search_runs import (
     SearchRunManager,
-    fail_interrupted_search_runs,
+    recover_interrupted_search_runs,
 )
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -37,20 +39,39 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     engine = create_db_engine(settings.database_url)
     init_db(engine)
+    session_factory = create_session_factory(engine)
+    recovery = recover_interrupted_search_runs(
+        session_factory,
+        max_attempts=settings.search_run_max_attempts,
+    )
+    if recovery.requeued or recovery.failed:
+        logger.warning(
+            "recovered search runs: %d requeued, %d failed, %d already queued",
+            recovery.requeued,
+            recovery.failed,
+            recovery.queued,
+        )
+    manager = SearchRunManager(session_factory, settings)
 
-    app = FastAPI(title=settings.app_name)
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        if recovery.pending:
+            manager.start()
+        try:
+            yield
+        finally:
+            manager.stop()
+
+    app = FastAPI(title=settings.app_name, lifespan=lifespan)
     app.add_middleware(
         ApiAccessGuard,
         settings=settings,
     )
     app.state.settings = settings
     app.state.engine = engine
-    app.state.session_factory = create_session_factory(engine)
+    app.state.session_factory = session_factory
     app.state.storage = LocalFileStorage(settings.storage_path)
-    interrupted = fail_interrupted_search_runs(app.state.session_factory)
-    if interrupted:
-        logger.warning("marked %d interrupted search run(s) as failed", interrupted)
-    app.state.search_runs = SearchRunManager(app.state.session_factory, settings)
+    app.state.search_runs = manager
 
     @app.get("/health")
     def health() -> dict[str, str]:

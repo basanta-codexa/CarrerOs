@@ -469,9 +469,13 @@ function SmartSearchCard() {
           style={{ marginTop: 14 }}
         >
           Run #{currentRun.id} is{' '}
-          {currentRun.status === 'queued' ? 'queued' : 'running'} in the
-          background. You can leave or reload this page — it will pick the run
-          back up.
+          {currentRun.status === 'queued' ? 'queued' : 'running'}
+          {currentRun.attempts > 0 ? ` (attempt ${currentRun.attempts})` : ''} in
+          the background. You can leave or reload this page — it will pick the
+          run back up.{' '}
+          {currentRun.status === 'queued' && currentRun.error
+            ? currentRun.error
+            : ''}
         </div>
       )}
 

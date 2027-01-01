@@ -1,21 +1,25 @@
-"""Background execution of smart-search runs.
+"""Durable background execution of smart-search runs.
 
 The HTTP request that starts a search returns immediately with a run id.
-A single daemon worker executes runs one at a time; results and failures
-are persisted on the ``search_runs`` row so the UI (or a reloaded page) can
-resume polling and read the outcome later.
+Run state lives in the ``search_runs`` table: workers claim queued rows with
+an atomic UPDATE, record attempts, and requeue unexpected failures with a
+delay up to a configurable attempt limit. Work left queued or running by a
+previous process is recovered on startup instead of being abandoned.
 """
 
 import logging
-import queue
 import threading
-from datetime import UTC, datetime
+import time
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import Settings
-from app.database.repositories.search_runs import SearchRunRepository
+from app.database.repositories.search_runs import (
+    SearchRunRecovery,
+    SearchRunRepository,
+)
 from app.database.session import session_scope
 from app.services.query_planner import QueryPlanningError
 from app.services.smart_search import (
@@ -27,28 +31,36 @@ from app.services.smart_search import (
 
 logger = logging.getLogger(__name__)
 
+_POLL_SECONDS = 0.2
+
+_NON_RETRYABLE = (MissingProfileError, UnknownSegmentError, QueryPlanningError)
+
 
 def _error_message(exc: Exception) -> str:
-    if isinstance(exc, (MissingProfileError, UnknownSegmentError, QueryPlanningError)):
+    if isinstance(exc, _NON_RETRYABLE):
         return str(exc)
     return str(exc) or type(exc).__name__
 
 
-def fail_interrupted_search_runs(
+def recover_interrupted_search_runs(
     session_factory: sessionmaker[Session],
-) -> int:
-    """Mark runs left queued/running by a previous process as failed."""
+    *,
+    max_attempts: int,
+) -> SearchRunRecovery:
+    """Requeue resumable runs and fail those out of attempts."""
     with session_scope(session_factory) as session:
-        return SearchRunRepository(session).fail_active(
-            "interrupted by server restart", finished_at=datetime.now(UTC)
+        return SearchRunRepository(session).recover_interrupted(
+            max_attempts=max_attempts,
+            now=datetime.now(UTC),
         )
 
 
 class SearchRunManager:
-    """Queues smart-search runs and executes them on one background thread.
+    """Claims and executes smart-search runs from the database.
 
-    ``inline=True`` executes a run as part of ``submit`` so tests can drive
-    the same code paths deterministically without a worker thread.
+    ``inline=True`` claims and executes runs during ``submit`` so tests can
+    drive the same state transitions deterministically without a worker
+    thread. Production uses a daemon worker that polls for due runs.
     """
 
     def __init__(
@@ -62,8 +74,24 @@ class SearchRunManager:
         self._settings = settings
         self._inline = inline
         self._lock = threading.Lock()
-        self._queue: queue.Queue[tuple[int, dict[str, Any]] | None] = queue.Queue()
+        self._thread_lock = threading.Lock()
+        self._wakeup = threading.Event()
+        self._stopped = threading.Event()
         self._worker: threading.Thread | None = None
+
+    @property
+    def max_attempts(self) -> int:
+        return self._settings.search_run_max_attempts
+
+    def start(self) -> None:
+        """Ensure the background worker is running (used after recovery)."""
+        if self._inline:
+            return
+        self._ensure_worker()
+
+    def stop(self) -> None:
+        self._stopped.set()
+        self._wakeup.set()
 
     def submit(self, request: dict[str, Any]) -> int:
         """Create a run (or reuse the active one) and schedule it."""
@@ -75,39 +103,64 @@ class SearchRunManager:
                     return active.id
                 run_id = repository.add(dict(request)).id
             if self._inline:
-                self._execute(run_id, dict(request))
+                self._run_inline(run_id)
                 return run_id
             self._ensure_worker()
-            self._queue.put((run_id, dict(request)))
+            self._wakeup.set()
             return run_id
 
     def _ensure_worker(self) -> None:
-        if self._worker is not None and self._worker.is_alive():
-            return
-        self._worker = threading.Thread(
-            target=self._work,
-            name="careeros-smart-search",
-            daemon=True,
-        )
-        self._worker.start()
+        with self._thread_lock:
+            if self._worker is not None and self._worker.is_alive():
+                return
+            self._stopped.clear()
+            self._worker = threading.Thread(
+                target=self._work,
+                name="careeros-smart-search",
+                daemon=True,
+            )
+            self._worker.start()
 
     def _work(self) -> None:
-        while True:
-            item = self._queue.get()
-            if item is None:
-                return
-            run_id, request = item
+        while not self._stopped.is_set():
+            worked = False
             try:
-                self._execute(run_id, request)
+                worked = self._run_next()
             except Exception:  # pragma: no cover - defensive safety net
-                logger.exception("smart search worker crashed for run %s", run_id)
+                logger.exception("smart search worker iteration failed")
+            if worked:
+                continue
+            self._wakeup.wait(timeout=_POLL_SECONDS)
+            self._wakeup.clear()
 
-    def _execute(self, run_id: int, request: dict[str, Any]) -> None:
-        try:
+    def _run_next(self) -> bool:
+        with session_scope(self._session_factory) as session:
+            record = SearchRunRepository(session).claim_next()
+            if record is None:
+                return False
+            run_id = record.id
+            attempts = record.attempts
+            request = dict(record.request_json)
+        self._execute(run_id, request, attempts)
+        return True
+
+    def _run_inline(self, run_id: int) -> None:
+        while True:
             with session_scope(self._session_factory) as session:
-                SearchRunRepository(session).mark_running(
-                    run_id, started_at=datetime.now(UTC)
-                )
+                record = SearchRunRepository(session).claim(run_id)
+                if record is None:
+                    return
+                attempts = record.attempts
+                request = dict(record.request_json)
+            outcome = self._execute(run_id, request, attempts)
+            if outcome != "retry":
+                return
+            delay = max(0.0, self._settings.search_run_retry_delay_seconds)
+            if delay > 0:
+                time.sleep(delay)
+
+    def _execute(self, run_id: int, request: dict[str, Any], attempts: int) -> str:
+        try:
             with session_scope(self._session_factory) as session:
                 result = SmartSearchService(session, self._settings).run(
                     titles=tuple(request.get("titles") or ()),
@@ -122,14 +175,43 @@ class SearchRunManager:
                     smart_search_result_to_dict(result),
                     finished_at=datetime.now(UTC),
                 )
+            return "succeeded"
         except Exception as exc:
-            logger.exception("smart search run %s failed", run_id)
+            logger.exception(
+                "smart search run %s attempt %s failed",
+                run_id,
+                attempts,
+            )
+            message = _error_message(exc)
+            non_retryable = isinstance(exc, _NON_RETRYABLE)
             try:
+                if non_retryable:
+                    with session_scope(self._session_factory) as session:
+                        SearchRunRepository(session).mark_failed(
+                            run_id,
+                            message,
+                            finished_at=datetime.now(UTC),
+                        )
+                    return "failed"
+                if attempts < self.max_attempts:
+                    delay = max(0.0, self._settings.search_run_retry_delay_seconds)
+                    with session_scope(self._session_factory) as session:
+                        SearchRunRepository(session).mark_retry(
+                            run_id,
+                            f"{message} (attempt {attempts}/{self.max_attempts}; "
+                            "retrying)",
+                            next_attempt_at=datetime.now(UTC)
+                            + timedelta(seconds=delay),
+                        )
+                    return "retry"
                 with session_scope(self._session_factory) as session:
                     SearchRunRepository(session).mark_failed(
                         run_id,
-                        _error_message(exc),
+                        f"{message} (failed after {attempts} "
+                        f"{'attempt' if attempts == 1 else 'attempts'})",
                         finished_at=datetime.now(UTC),
                     )
+                return "failed"
             except Exception:  # pragma: no cover - defensive safety net
                 logger.exception("could not record failure for run %s", run_id)
+                return "failed"

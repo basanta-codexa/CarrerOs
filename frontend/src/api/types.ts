@@ -322,6 +322,7 @@ export type SearchRunStatusValue = 'queued' | 'running' | 'succeeded' | 'failed'
 export interface SearchRunStatus {
   id: number
   status: SearchRunStatusValue
+  attempts: number
   request: SmartSearchRequest
   result: SmartSearchResponse | null
   error: string | null
