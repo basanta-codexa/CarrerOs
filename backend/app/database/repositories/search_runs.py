@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.database.models import SearchRunRecord
@@ -48,6 +48,16 @@ class SearchRunRepository:
                 select(SearchRunRecord).order_by(SearchRunRecord.id.desc()).limit(limit)
             )
         )
+
+    def count(self) -> int:
+        return (
+            self._session.scalar(select(func.count()).select_from(SearchRunRecord)) or 0
+        )
+
+    def delete_all(self) -> int:
+        result = self._session.execute(delete(SearchRunRecord))
+        self._session.flush()
+        return result.rowcount or 0
 
     def find_active(self) -> SearchRunRecord | None:
         return self._session.scalars(

@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.database.models import ApplicationRecord
@@ -56,6 +56,25 @@ class ApplicationRepository:
         if status is not None:
             statement = statement.where(ApplicationRecord.status == status.value)
         return [_to_domain(record) for record in self._session.scalars(statement)]
+
+    def count(self) -> int:
+        return (
+            self._session.scalar(select(func.count()).select_from(ApplicationRecord))
+            or 0
+        )
+
+    def delete(self, application_id: int) -> bool:
+        record = self._session.get(ApplicationRecord, application_id)
+        if record is None:
+            return False
+        self._session.delete(record)
+        self._session.flush()
+        return True
+
+    def delete_all(self) -> int:
+        result = self._session.execute(delete(ApplicationRecord))
+        self._session.flush()
+        return result.rowcount or 0
 
     def _apply(self, record: ApplicationRecord, application: Application) -> None:
         record.status = application.status.value

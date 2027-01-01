@@ -1,4 +1,4 @@
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.database.models import ResumeRecord
@@ -33,3 +33,22 @@ class ResumeRepository:
 
     def get(self, resume_id: int) -> ResumeRecord | None:
         return self._session.get(ResumeRecord, resume_id)
+
+    def count(self) -> int:
+        return self._session.scalar(select(func.count()).select_from(ResumeRecord)) or 0
+
+    def delete(self, resume_id: int) -> ResumeRecord | None:
+        record = self.get(resume_id)
+        if record is None:
+            return None
+        self._session.delete(record)
+        self._session.flush()
+        return record
+
+    def delete_all(self) -> list[str]:
+        records = self.list()
+        keys = [record.file_key for record in records]
+        for record in records:
+            self._session.delete(record)
+        self._session.flush()
+        return keys

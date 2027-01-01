@@ -8,10 +8,12 @@ frontend) that:
 - searches 71 company job boards on demand, or on a schedule
 - scores each posting against my confirmed experience and shows its work
 - drafts a tailored resume per job and waits for me to approve it
+- lets me delete uploaded resumes, profile data, prepared applications, or all
+  my candidate data from the Data page
 
 It never submits applications. Approval is a deliberate click, bound to the
 exact resume content — edit the resume afterwards and the approval no longer
-counts.
+counts. Retention rules and deletion details are in `docs/data-retention.md`.
 
 ## Quick start
 

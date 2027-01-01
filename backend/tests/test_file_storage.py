@@ -44,3 +44,12 @@ def test_invalid_extension_rejected(tmp_path) -> None:
 
     with pytest.raises(ValueError):
         storage.save_bytes(b"data", extension="../pdf")
+
+
+def test_delete_reports_whether_file_existed(tmp_path) -> None:
+    storage = LocalFileStorage(tmp_path)
+    stored = storage.save_bytes(b"resume", extension="pdf")
+
+    assert storage.delete(stored.key) is True
+    assert storage.delete(stored.key) is False
+    assert not storage.path(stored.key).exists()

@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -68,6 +68,15 @@ def get_application(application_id: int, session: SessionDep) -> Application:
         return ApplicationService(session).get(application_id)
     except ApplicationNotFoundError as exc:
         raise HTTPException(status_code=404, detail="application not found") from exc
+
+
+@router.delete("/{application_id}", status_code=204)
+def delete_application(application_id: int, session: SessionDep) -> Response:
+    try:
+        ApplicationService(session).delete(application_id)
+    except ApplicationNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="application not found") from exc
+    return Response(status_code=204)
 
 
 @router.patch("/{application_id}/resume", response_model=Application)

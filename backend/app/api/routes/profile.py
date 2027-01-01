@@ -4,9 +4,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_session
+from app.api.deps import get_session, get_storage
 from app.database.repositories.candidate_profiles import CandidateProfileRepository
 from app.domain.candidate import CandidateProfile
+from app.services.data_deletion import DataDeletionService, DeletionSummary
+from app.services.file_storage import LocalFileStorage
 from app.services.profile_review import (
     ClaimNotFoundError,
     ReviewAction,
@@ -19,6 +21,7 @@ from app.services.profile_review import (
 router = APIRouter(prefix="/profile", tags=["profile"])
 
 SessionDep = Annotated[Session, Depends(get_session)]
+StorageDep = Annotated[LocalFileStorage, Depends(get_storage)]
 
 
 class ClaimReviewRequest(BaseModel):
@@ -37,6 +40,12 @@ def get_profile(session: SessionDep) -> CandidateProfile:
     if profile is None:
         raise HTTPException(status_code=404, detail="no candidate profile yet")
     return profile
+
+
+@router.delete("", response_model=DeletionSummary)
+def delete_profile(session: SessionDep, storage: StorageDep) -> DeletionSummary:
+    """Delete all extracted profile versions and prepared applications."""
+    return DataDeletionService(session, storage).delete_profile()
 
 
 @router.post("/confirm", response_model=CandidateProfile)

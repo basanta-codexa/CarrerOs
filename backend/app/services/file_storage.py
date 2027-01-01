@@ -44,8 +44,12 @@ class LocalFileStorage:
     def path(self, key: str) -> Path:
         return self._path_for(key)
 
-    def delete(self, key: str) -> None:
-        self._path_for(key).unlink(missing_ok=True)
+    def delete(self, key: str) -> bool:
+        """Remove a stored file; return whether it existed."""
+        path = self._path_for(key)
+        existed = path.exists()
+        path.unlink(missing_ok=True)
+        return existed
 
     def _path_for(self, key: str) -> Path:
         if not _KEY_RE.fullmatch(key):

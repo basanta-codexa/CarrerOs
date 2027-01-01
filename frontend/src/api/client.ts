@@ -1,6 +1,8 @@
 import type {
   Application,
   CandidateProfile,
+  DataSummary,
+  DeletionSummary,
   JobListResponse,
   JobSourceOut,
   MatchResult,
@@ -71,6 +73,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       // Non-JSON error body; keep the status-based message.
     }
     throw new ApiError(response.status, detail)
+  }
+  if (response.status === 204) {
+    return undefined as T
   }
   return (await response.json()) as T
 }
@@ -145,8 +150,14 @@ export const api = {
       body: JSON.stringify({ markdown }),
     })
   },
+  deleteApplication(id: number): Promise<void> {
+    return request<void>(`/api/v1/applications/${id}`, { method: 'DELETE' })
+  },
   getProfile(): Promise<CandidateProfile> {
     return request<CandidateProfile>('/api/v1/profile')
+  },
+  deleteProfile(): Promise<DeletionSummary> {
+    return request<DeletionSummary>('/api/v1/profile', { method: 'DELETE' })
   },
   confirmProfile(): Promise<CandidateProfile> {
     return request<CandidateProfile>('/api/v1/profile/confirm', {
@@ -186,6 +197,15 @@ export const api = {
       method: 'POST',
       body: form,
     })
+  },
+  deleteResume(id: number): Promise<void> {
+    return request<void>(`/api/v1/resumes/${id}`, { method: 'DELETE' })
+  },
+  getDataSummary(): Promise<DataSummary> {
+    return request<DataSummary>('/api/v1/data')
+  },
+  deleteAllData(): Promise<DeletionSummary> {
+    return request<DeletionSummary>('/api/v1/data', { method: 'DELETE' })
   },
   startSmartSearch(payload: SmartSearchRequest): Promise<SearchRunStatus> {
     return request<SearchRunStatus>('/api/v1/jobs/smart-search', {

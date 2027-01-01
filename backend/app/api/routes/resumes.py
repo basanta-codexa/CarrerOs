@@ -1,13 +1,14 @@
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_session, get_storage
 from app.database.repositories.resumes import ResumeRepository
 from app.domain.candidate import CandidateProfile
+from app.services.data_deletion import DataDeletionService
 from app.services.file_storage import LocalFileStorage
 from app.services.resume_upload import (
     MAX_RESUME_BYTES,
@@ -49,6 +50,17 @@ def list_resumes(session: SessionDep) -> list[ResumeSummary]:
         )
         for record in ResumeRepository(session).list()
     ]
+
+
+@router.delete("/{resume_id}", status_code=204)
+def delete_resume(
+    resume_id: int,
+    session: SessionDep,
+    storage: StorageDep,
+) -> Response:
+    if not DataDeletionService(session, storage).delete_resume(resume_id):
+        raise HTTPException(status_code=404, detail="resume not found")
+    return Response(status_code=204)
 
 
 @router.post(

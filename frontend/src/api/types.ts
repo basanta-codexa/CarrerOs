@@ -354,3 +354,18 @@ export interface SeedResponse {
   unverified: number
   outcomes: SeedOutcome[]
 }
+
+export interface DataSummary {
+  resumes: number
+  profile_versions: number
+  applications: number
+  search_runs: number
+}
+
+export interface DeletionSummary {
+  resumes_deleted: number
+  resume_files_deleted: number
+  profile_versions_deleted: number
+  applications_deleted: number
+  search_runs_deleted: number
+}

@@ -1,4 +1,4 @@
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.database.models import CandidateProfileRecord
@@ -54,3 +54,16 @@ class CandidateProfileRepository:
                 )
             )
         )
+
+    def count(self) -> int:
+        return (
+            self._session.scalar(
+                select(func.count()).select_from(CandidateProfileRecord)
+            )
+            or 0
+        )
+
+    def delete_all(self) -> int:
+        result = self._session.execute(delete(CandidateProfileRecord))
+        self._session.flush()
+        return result.rowcount or 0

@@ -125,3 +125,7 @@ class ApplicationService:
     def edit_resume(self, application_id: int, *, markdown: str) -> Application:
         application = self.get(application_id)
         return self._applications.save(edit_resume(application, markdown=markdown))
+
+    def delete(self, application_id: int) -> None:
+        if not self._applications.delete(application_id):
+            raise ApplicationNotFoundError(f"application {application_id} not found")
