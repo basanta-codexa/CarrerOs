@@ -1,11 +1,14 @@
+from datetime import date
+
 from app.domain.candidate import (
     CandidateProfile,
+    Experience,
     Project,
     Skill,
     VerificationStatus,
 )
 from app.domain.eligibility import EligibilityStatus
-from app.domain.jobs import JobListing, JobLocation, JobStatus, WorkMode
+from app.domain.jobs import JobListing, JobLocation, JobStatus, Seniority, WorkMode
 from app.domain.matching import match_job
 
 
@@ -47,7 +50,7 @@ def test_strong_candidate_scores_high_with_evidence() -> None:
 
     assert result.eligibility.status == EligibilityStatus.ELIGIBLE
     assert result.overall_score >= 70
-    assert result.scoring_version == "matching-v1"
+    assert result.scoring_version == "matching-v2"
     matched = {item.requirement: item.evidence for item in result.strong_matches}
     assert matched["python"] == ["Python"]
     assert matched["pytorch"] == ["Image classifier"]
@@ -92,6 +95,80 @@ def test_ineligible_job_still_explains_why() -> None:
 
     assert result.eligibility.status == EligibilityStatus.INELIGIBLE
     assert result.explanation.startswith("Recommendation: Not eligible")
+
+
+def test_ineligible_score_is_capped_but_components_stay_visible() -> None:
+    result = match_job(_strong_profile(), _job(status=JobStatus.CONFIRMED_CLOSED))
+
+    assert result.eligibility.status == EligibilityStatus.INELIGIBLE
+    assert result.overall_score <= 40.0
+    assert result.component_scores["required_skill_coverage"] == 100.0
+    assert "Score note: capped at 40.0" in result.explanation
+
+
+def _mid_profile() -> CandidateProfile:
+    confirmed = VerificationStatus.CANDIDATE_CONFIRMED
+    return CandidateProfile(
+        full_name="Mira",
+        location="India",
+        experience_level="mid",
+        skills=[Skill(canonical_name="Python", verification_status=confirmed)],
+        experiences=[
+            Experience(
+                organization="Example Co",
+                role="Data Engineer",
+                start_date=date(2020, 1, 1),
+                end_date=date(2024, 1, 1),
+                verification_status=confirmed,
+            )
+        ],
+    )
+
+
+def test_over_level_role_scores_lower_than_exact_level_match() -> None:
+    exact = match_job(
+        _mid_profile(),
+        _job(
+            title="Data Engineer",
+            description="Requirements: Python.",
+            seniority=Seniority.MID,
+        ),
+    )
+    staff = match_job(
+        _mid_profile(),
+        _job(
+            title="Staff Data Engineer",
+            description="Requirements: Python.",
+        ),
+    )
+
+    assert exact.component_scores["seniority_fit"] == 100.0
+    assert staff.component_scores["seniority_fit"] == 20.0
+    assert exact.overall_score > staff.overall_score
+
+
+def test_one_level_gap_scores_seventy_and_unknown_candidate_scores_fifty() -> None:
+    senior = match_job(
+        _mid_profile(),
+        _job(
+            title="Senior Data Engineer",
+            description="Requirements: Python.",
+        ),
+    )
+    unknown = match_job(
+        CandidateProfile(
+            full_name="Sam",
+            location="India",
+            skills=[Skill(canonical_name="Python")],
+        ),
+        _job(
+            title="Senior Data Engineer",
+            description="Requirements: Python.",
+        ),
+    )
+
+    assert senior.component_scores["seniority_fit"] == 70.0
+    assert unknown.component_scores["seniority_fit"] == 50.0
 
 
 def test_duplicate_skill_across_segments_counted_once() -> None:

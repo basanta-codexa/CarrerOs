@@ -39,7 +39,7 @@ function makeApplication(
     status: 'ready_for_review',
     overall_score: 41.3,
     eligibility_status: 'eligible',
-    scoring_version: 'matching-v1',
+    scoring_version: 'matching-v2',
     required_coverage: 0.333,
     bullets: [
       {

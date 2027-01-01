@@ -39,7 +39,7 @@ def _application(job_id: int, **overrides) -> Application:
         "canonical_url": "https://example.com/jobs/1",
         "overall_score": 68.0,
         "eligibility_status": "eligible",
-        "scoring_version": "matching-v1",
+        "scoring_version": "matching-v2",
         "required_coverage": 0.5,
         "bullets": [
             ApprovedBullet(

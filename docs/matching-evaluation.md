@@ -1,9 +1,11 @@
 # Matching evaluation
 
-`matching-v1` is a deterministic heuristic scorer. This document records the
-labelled evaluation set I use to check its ranking and eligibility behaviour,
-how the metrics are defined, and the results for the current version. It is a
-small regression set, not a benchmark or a claim about real-world accuracy.
+The matcher is a deterministic heuristic scorer, currently at
+`matching-v2` (methodology and rule rationale: `docs/matching-methodology.md`).
+This document records the labelled evaluation set I use to check its ranking
+and eligibility behaviour, how the metrics are defined, and the results for
+the current version alongside the `matching-v1` baseline. It is a small
+regression set, not a benchmark or a claim about real-world accuracy.
 
 ## Dataset
 
@@ -66,17 +68,18 @@ The command prints the full JSON report, including per-profile ranked cases.
 the current metrics so a change to taxonomy, extraction, weights, or
 eligibility rules shows up as a test failure.
 
-## Results for `matching-v1`
+## Results for `matching-v2`
 
 Dataset version `1.0`, strong-match threshold `70.0`:
 
 | Profile | Cases | Relevant | P@5 | P@10 | False positives | FPR | Eligibility accuracy |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `entry_ml_india` | 20 | 10 | 0.80 | 0.70 | 7 / 10 negatives | 0.70 | 1.00 |
-| `mid_data_remote_eu` | 20 | 10 | 1.00 | 0.70 | 7 / 10 negatives | 0.70 | 1.00 |
-| Macro / overall | 40 | 20 | 0.90 | 0.70 | 14 / 20 negatives | 0.70 | 1.00 |
+| `entry_ml_india` | 20 | 10 | 1.00 | 1.00 | 0 / 10 negatives | 0.00 | 1.00 |
+| `mid_data_remote_eu` | 20 | 10 | 1.00 | 1.00 | 1 / 10 negatives | 0.10 | 1.00 |
+| Macro / overall | 40 | 20 | 1.00 | 1.00 | 1 / 20 negatives | 0.05 | 1.00 |
 
-Eligibility confusion matrix (rows are labelled, columns are predicted):
+Eligibility confusion matrix is unchanged from the baseline (rows are
+labelled, columns are predicted):
 
 | Labelled \ Predicted | eligible | needs_review | ineligible |
 | --- | ---: | ---: | ---: |
@@ -84,28 +87,67 @@ Eligibility confusion matrix (rows are labelled, columns are predicted):
 | needs_review | 0 | 3 | 0 |
 | ineligible | 0 | 0 | 6 |
 
-All six labelled `ineligible` cases were caught (`ineligible_missed: 0`).
+All six labelled `ineligible` cases were caught (`ineligible_missed: 0`). Every
+ineligible case now has an overall score at or below the 40.0 cap.
 
-### What the results show
+The one remaining false positive is `b-n7`, Staff Data Engineer for the
+mid-level Berlin profile. It matches all four listed required skills and is
+eligible under the hard rules (the seniority block only applies to entry-level
+profiles), so it still scores 76.1. With the revised weights it now ranks 11th,
+behind all ten relevant cases, instead of ranking as a top match. This is a
+known limit: level mismatch above entry level is expressed through the
+`seniority_fit` component rather than a hard block, and full skill coverage can
+still push an over-level role over the strong-match threshold.
 
-The ranking separates clear skill matches from clear skill gaps, and the hard
-eligibility rules match all forty labels in this set. The high false-positive
-rate is the important finding: seven of ten negatives per profile score at or
-above 70. The false positives come from two visible patterns:
+### Baseline comparison (`matching-v1` → `matching-v2`)
 
-1. **Unknown skills are ignored.** Requirements such as Java, Spring Boot,
-   Kotlin, React, TypeScript, C, and C++ are not in the curated taxonomy, so a
-   listing that also mentions one known skill (for example SQL or Python) can
-   look almost fully covered. `a-n3` (Java backend role) and `b-n3` (Java
-   backend role) both rank near the top for that reason.
+The `matching-v1` baseline on the same labels and threshold:
+
+| Profile | P@5 | P@10 | False positives | FPR | Eligibility accuracy |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `entry_ml_india` | 0.80 | 0.70 | 7 / 10 negatives | 0.70 | 1.00 |
+| `mid_data_remote_eu` | 1.00 | 0.70 | 7 / 10 negatives | 0.70 | 1.00 |
+| Macro | 0.90 | 0.70 | 14 / 20 negatives | 0.70 | 1.00 |
+
+### What changed and why
+
+The `matching-v1` false positives came from two visible patterns:
+
+1. **Unknown skills were ignored.** Requirements such as Java, Spring Boot,
+   Kotlin, React, TypeScript, C, and C++ were not in the curated taxonomy, so a
+   listing that also mentioned one known skill (for example SQL or Python)
+   looked almost fully covered. `a-n3` and `b-n3` (Java backend roles) ranked
+   near the top for that reason.
 2. **Incidental keywords in non-engineering roles.** Program-manager and
-   security roles that mention Python, SQL, Linux, or AWS are scored on those
-   words alone; the matcher has no extracted requirement for the rest of the
-   role. `a-n7`, `b-n5`, and `b-n10` show this.
+   security roles that mentioned Python, SQL, Linux, or AWS were scored on
+   those words alone. `a-n7`, `b-n5`, and `b-n10` showed this.
+
+`matching-v2` was revised directly from these results (full rationale in
+`docs/matching-methodology.md`):
+
+- Expanded the taxonomy from 36 to 58 entries, adding common adjacent
+  languages, frameworks, tools, cloud, and delivery skills so missing
+  requirements show up as gaps.
+- Removed unsafe aliases (`tf` for TensorFlow, `cv` for computer vision,
+  MySQL/PostgreSQL as SQL, GitHub/GitLab as Git) and split the conflated
+  entries into `postgresql`, `mysql`, `github`, and `gitlab`.
+- Raised `seniority_fit` from 15 to 25 and lowered the two-level gap from 35
+  to 20, so over-level roles no longer outrank exact-level matches on skills
+  alone.
+- Capped ineligible scores at 40.0 so a hard-constraint failure cannot show up
+  as a strong match or outrank eligible roles.
+
+A third baseline pattern drove the cap: ineligible roles (for example
+`a-n8`, Research Scientist with 4+ years of experience, and `a-n9`, US-only
+remote) kept high numeric scores from skill overlap even though their
+recommendation was "Not eligible". They now cap at 40.0 and carry an explicit
+score note in the explanation. The `b-n7` false positive remains and is
+documented as a limitation rather than tuned away with a rule that would blur
+real mid-level fits.
 
 The eligibility labels in this dataset cover clean hard-constraint cases, so
 1.00 accuracy should be read as "the rules behave as documented on these
 cases", not as confidence on messy real postings. The dataset is intentionally
 small and synthetic; it is a starting point for calibration and regression
 tracking. Any future revision to the taxonomy, extraction, or weights should
-be re-run against it and the table above updated with the new numbers.
+be re-run against it and the tables above updated with the new numbers.

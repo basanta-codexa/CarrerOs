@@ -1,7 +1,7 @@
 {
   "version": "1.0",
   "created_at": "2027-01-01",
-  "description": "Hand-labelled synthetic evaluation set for matching-v1 ranking and hard-constraint eligibility. Two candidate profiles are each paired with 20 job listings (10 relevant, 10 not relevant). Listings are written from common AI/data role patterns, not copied from real postings or candidate data.",
+  "description": "Hand-labelled synthetic evaluation set for matcher ranking and hard-constraint eligibility. Two candidate profiles are each paired with 20 job listings (10 relevant, 10 not relevant). Listings are written from common AI/data role patterns, not copied from real postings or candidate data.",
   "labeling_guide": {
     "relevance_label": "relevant means the candidate has confirmed evidence for the core requirements and the level and location are workable. not_relevant means a core requirement is missing, the level or location blocks suitability, or the role is non-engineering despite incidental skill keywords in the description.",
     "eligibility_label": "eligible, needs_review, or ineligible according to the documented hard constraints: closed listing, entry-level candidate vs senior/lead role, stated years requirement beyond dated experience plus two years, remote country restrictions, onsite/hybrid relocation review, and work-authorization review.",

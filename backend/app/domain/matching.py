@@ -1,10 +1,13 @@
-"""Evidence-aware job matching (scoring version ``matching-v1``).
+"""Evidence-aware job matching (scoring version ``matching-v2``).
 
-Eligibility is evaluated first and never hidden by a score. Component
-weights follow the master spec; components with no underlying data
-(e.g. education fit before education requirements exist) are omitted and
-the remaining weights renormalize, so sparse listings are not penalized
-for missing signals.
+Eligibility is evaluated first and never hidden by a score: a hard
+eligibility failure caps the overall score below the review threshold, so an
+ineligible role cannot read as a strong match. Components with no underlying
+data (e.g. education fit before education requirements exist) are omitted and
+the remaining weights renormalize, so sparse listings are not penalized for
+missing signals. The rationale for every rule and weight is documented in
+``docs/matching-methodology.md``; this is a fit score, not a probability of
+being hired.
 """
 
 from pydantic import BaseModel, Field
@@ -24,15 +27,19 @@ from app.domain.requirements import (
     extract_requirements,
 )
 
-SCORING_VERSION = "matching-v1"
+SCORING_VERSION = "matching-v2"
 
 _WEIGHTS = {
     "required_skill_coverage": 35.0,
     "project_evidence": 20.0,
-    "seniority_fit": 15.0,
+    "seniority_fit": 25.0,
     "preferred_skill_coverage": 10.0,
     "location_fit": 10.0,
 }
+
+# Hard eligibility failures keep their raw component detail but cannot score
+# as strong matches. 40 sits below the 45 "Review" band.
+_INELIGIBLE_SCORE_CAP = 40.0
 
 _STATUS_WEIGHTS = {
     VerificationStatus.CANDIDATE_CONFIRMED: 1.0,
@@ -128,6 +135,8 @@ def match_job(
         components["location_fit"] = location_fit
 
     overall = _weighted_average(components)
+    if eligibility.is_blocked:
+        overall = min(overall, _INELIGIBLE_SCORE_CAP)
 
     return MatchResult(
         canonical_url=str(listing.canonical_url),
@@ -233,7 +242,7 @@ def _seniority_fit(
         Seniority.LEAD: 4,
     }
     distance = abs(order[candidate] - order[job_level])
-    return {1: 70.0, 2: 35.0}.get(distance, 0.0)
+    return {1: 70.0, 2: 20.0}.get(distance, 0.0)
 
 
 def _location_fit(
@@ -282,6 +291,11 @@ def _build_explanation(
     else:
         recommendation = "Weak match"
     lines.append(f"Recommendation: {recommendation} (score {overall:.1f})")
+    if eligibility.is_blocked:
+        lines.append(
+            f"Score note: capped at {_INELIGIBLE_SCORE_CAP:.1f} because hard "
+            "eligibility requirements failed."
+        )
 
     if strong:
         lines.append("Strong alignment:")

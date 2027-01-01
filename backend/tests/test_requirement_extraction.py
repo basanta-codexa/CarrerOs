@@ -189,3 +189,47 @@ def test_numeric_years_upgrade_seniority() -> None:
         }
     )
     assert extract_requirements(lead).seniority == Seniority.LEAD
+
+
+def test_adjacent_stack_requirements_are_extracted_as_gaps() -> None:
+    backend = _listing().model_copy(
+        update={
+            "title": "Backend Java Developer",
+            "description": "Requirements: Java, Spring Boot, SQL. Preferred: Docker.",
+        }
+    )
+    frontend = _listing().model_copy(
+        update={
+            "title": "Frontend Engineer",
+            "description": (
+                "Requirements: JavaScript, React, TypeScript. Preferred: Git."
+            ),
+        }
+    )
+
+    backend_names = set(_by_name(extract_requirements(backend)))
+    frontend_names = set(_by_name(extract_requirements(frontend)))
+
+    assert {"java", "spring boot", "sql", "docker"} <= backend_names
+    assert {"javascript", "react", "typescript", "git"} <= frontend_names
+
+
+def test_cv_and_tf_idf_are_not_mistaken_for_skills() -> None:
+    job = _listing().model_copy(
+        update={
+            "title": "Data Scientist",
+            "description": (
+                "Requirements: Python. Build TF-IDF features and attach your CV."
+            ),
+        }
+    )
+
+    assert set(_by_name(extract_requirements(job))) == {"python"}
+
+
+def test_github_requirement_is_not_git() -> None:
+    job = _listing().model_copy(
+        update={"title": "Junior ML Engineer", "description": "Requirements: GitHub."}
+    )
+
+    assert set(_by_name(extract_requirements(job))) == {"github"}

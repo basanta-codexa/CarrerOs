@@ -113,7 +113,7 @@ def test_scores_reproducible_for_same_inputs() -> None:
     second = match_job(profile, JOBS["partial"])
 
     assert first == second
-    assert first.scoring_version == "matching-v1"
+    assert first.scoring_version == "matching-v2"
 
 
 def _report() -> EvaluationReport:
@@ -138,28 +138,44 @@ def test_evaluation_report_is_reproducible() -> None:
     assert _report() == _report()
 
 
-def test_pinned_matching_v1_metrics() -> None:
+def test_pinned_matching_v2_metrics() -> None:
     report = _report()
     by_profile = {profile.profile_id: profile for profile in report.profiles}
 
     assert report.dataset_version == "1.0"
-    assert report.scoring_version == "matching-v1"
-    assert report.macro_precision_at_5 == 0.9
-    assert report.macro_precision_at_10 == 0.7
+    assert report.scoring_version == "matching-v2"
+    assert report.macro_precision_at_5 == 1.0
+    assert report.macro_precision_at_10 == 1.0
 
     entry = by_profile["entry_ml_india"]
-    assert entry.precision_at_5 == 0.8
-    assert entry.precision_at_10 == 0.7
-    assert entry.false_positive_count == 7
-    assert entry.false_positive_rate == 0.7
+    assert entry.precision_at_5 == 1.0
+    assert entry.precision_at_10 == 1.0
+    assert entry.false_positive_count == 0
+    assert entry.false_positive_rate == 0.0
     assert entry.eligibility_accuracy == 1.0
+    assert all(
+        row.overall_score <= 40.0
+        for row in entry.ranked_cases
+        if row.eligibility_label == "ineligible"
+    )
 
     mid = by_profile["mid_data_remote_eu"]
     assert mid.precision_at_5 == 1.0
-    assert mid.precision_at_10 == 0.7
-    assert mid.false_positive_count == 7
-    assert mid.false_positive_rate == 0.7
+    assert mid.precision_at_10 == 1.0
+    assert mid.false_positive_count == 1
+    assert mid.false_positive_rate == 0.1
     assert mid.eligibility_accuracy == 1.0
+    strong_negatives = [
+        row.case_id
+        for row in mid.ranked_cases
+        if row.relevance_label == "not_relevant" and row.overall_score >= 70.0
+    ]
+    assert strong_negatives == ["b-n7"]
+    assert all(
+        row.overall_score <= 40.0
+        for row in mid.ranked_cases
+        if row.eligibility_label == "ineligible"
+    )
 
     assert report.eligibility.correct == 40
     assert report.eligibility.total == 40

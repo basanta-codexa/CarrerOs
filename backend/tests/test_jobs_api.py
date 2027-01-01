@@ -135,7 +135,7 @@ def test_match_job_endpoint(tmp_path) -> None:
     assert response.status_code == 200
     body = response.json()
     assert body["title"] == "Machine Learning Engineer"
-    assert body["scoring_version"] == "matching-v1"
+    assert body["scoring_version"] == "matching-v2"
     assert body["overall_score"] >= 0
     assert "explanation" in body
 

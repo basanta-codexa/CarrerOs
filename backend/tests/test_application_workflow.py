@@ -29,7 +29,7 @@ def _application(**overrides) -> Application:
         "canonical_url": "https://example.com/jobs/1",
         "overall_score": 72.5,
         "eligibility_status": "eligible",
-        "scoring_version": "matching-v1",
+        "scoring_version": "matching-v2",
         "required_coverage": 0.75,
         "factuality_ok": True,
         "resume_markdown": MARKDOWN,

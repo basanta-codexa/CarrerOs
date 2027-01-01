@@ -90,3 +90,28 @@ def test_no_profile_no_evidence() -> None:
 
     assert index.skills() == set()
     assert index.evidence_for("python") == []
+
+
+def test_text_mentions_do_not_treat_github_as_git_or_mysql_as_sql() -> None:
+    profile = CandidateProfile(
+        full_name="Basanta Example",
+        experiences=[
+            Experience(
+                organization="Example Org",
+                role="Developer",
+                description=(
+                    "Managed GitHub repositories, built a CV parser with TF-IDF, "
+                    "and queried MySQL."
+                ),
+            )
+        ],
+    )
+
+    index = build_evidence_index(profile)
+
+    assert index.evidence_for("github")
+    assert index.evidence_for("git") == []
+    assert index.evidence_for("mysql")
+    assert index.evidence_for("sql") == []
+    assert index.evidence_for("computer vision") == []
+    assert index.evidence_for("tensorflow") == []
