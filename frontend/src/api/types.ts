@@ -181,6 +181,9 @@ export interface Application {
   rejected_at: string | null
   rejection_reason: string | null
   submitted_at: string | null
+  eligibility_override_acknowledged: boolean
+  eligibility_override_reason: string | null
+  eligibility_override_at: string | null
 }
 
 export type VerificationStatus =

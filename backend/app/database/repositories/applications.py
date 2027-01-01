@@ -74,6 +74,11 @@ class ApplicationRepository:
         record.rejected_at = application.rejected_at
         record.rejection_reason = application.rejection_reason
         record.submitted_at = application.submitted_at
+        record.eligibility_override_acknowledged = (
+            application.eligibility_override_acknowledged
+        )
+        record.eligibility_override_reason = application.eligibility_override_reason
+        record.eligibility_override_at = application.eligibility_override_at
 
 
 def _payload(application: Application) -> dict[str, object]:
@@ -110,6 +115,11 @@ def _to_record(application: Application) -> ApplicationRecord:
         rejected_at=application.rejected_at,
         rejection_reason=application.rejection_reason,
         submitted_at=application.submitted_at,
+        eligibility_override_acknowledged=(
+            application.eligibility_override_acknowledged
+        ),
+        eligibility_override_reason=application.eligibility_override_reason,
+        eligibility_override_at=application.eligibility_override_at,
     )
 
 
@@ -145,6 +155,9 @@ def _to_domain(record: ApplicationRecord) -> Application:
         rejected_at=_as_utc_optional(record.rejected_at),
         rejection_reason=record.rejection_reason,
         submitted_at=_as_utc_optional(record.submitted_at),
+        eligibility_override_acknowledged=record.eligibility_override_acknowledged,
+        eligibility_override_reason=record.eligibility_override_reason,
+        eligibility_override_at=_as_utc_optional(record.eligibility_override_at),
     )
 
 

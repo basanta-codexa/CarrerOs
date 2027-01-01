@@ -29,6 +29,8 @@ class PrepareApplicationRequest(BaseModel):
 
 class ApprovalRequest(BaseModel):
     note: str | None = Field(default=None, max_length=2000)
+    eligibility_override_acknowledged: bool = False
+    eligibility_override_reason: str | None = Field(default=None, max_length=2000)
 
 
 class RejectionRequest(BaseModel):
@@ -94,7 +96,16 @@ def approve_application(
     service = ApplicationService(session)
     try:
         return service.approve(
-            application_id, note=request.note if request is not None else None
+            application_id,
+            note=request.note if request is not None else None,
+            eligibility_override_acknowledged=(
+                request.eligibility_override_acknowledged
+                if request is not None
+                else False
+            ),
+            eligibility_override_reason=(
+                request.eligibility_override_reason if request is not None else None
+            ),
         )
     except ApplicationNotFoundError as exc:
         raise HTTPException(status_code=404, detail="application not found") from exc

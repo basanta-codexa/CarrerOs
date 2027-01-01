@@ -97,6 +97,8 @@ export default function ApplicationDetailPage() {
   const [resumeSaving, setResumeSaving] = useState(false)
   const [resumeError, setResumeError] = useState<string | null>(null)
   const [resumeNotice, setResumeNotice] = useState<string | null>(null)
+  const [overrideAcknowledged, setOverrideAcknowledged] = useState(false)
+  const [overrideReason, setOverrideReason] = useState('')
 
   const current =
     loadState.applicationId === applicationId &&
@@ -115,9 +117,22 @@ export default function ApplicationDetailPage() {
     if (decision !== 'confirm-approve' && decision !== 'confirm-reject') return
     setAction({ kind: 'working' })
     try {
+      const eligibilityBlocked = application.eligibility_status === 'ineligible'
       const updated =
         decision === 'confirm-approve'
-          ? await api.approveApplication(application.id, note.trim() || undefined)
+          ? eligibilityBlocked
+            ? await api.approveApplication(
+                application.id,
+                note.trim() || undefined,
+                {
+                  acknowledged: overrideAcknowledged,
+                  reason: overrideReason.trim(),
+                },
+              )
+            : await api.approveApplication(
+                application.id,
+                note.trim() || undefined,
+              )
           : await api.rejectApplication(application.id, note.trim() || undefined)
       setLoadState({
         applicationId,
@@ -128,6 +143,8 @@ export default function ApplicationDetailPage() {
       })
       setAction({ kind: 'idle' })
       setNote('')
+      setOverrideAcknowledged(false)
+      setOverrideReason('')
     } catch (err) {
       setAction({
         kind: 'error',
@@ -251,6 +268,11 @@ export default function ApplicationDetailPage() {
     application.approved_resume_sha256 !== null &&
     application.approved_resume_sha256 === application.resume_sha256
   const working = action.kind === 'working'
+  const eligibilityBlocked = application.eligibility_status === 'ineligible'
+  const overrideReady =
+    !eligibilityBlocked ||
+    (overrideAcknowledged && overrideReason.trim().length > 0)
+  const canApprove = application.factuality_ok && overrideReady && !working
 
   return (
     <div className="page">
@@ -463,6 +485,19 @@ export default function ApplicationDetailPage() {
                     before any submission.
                   </div>
                 )}
+                {application.eligibility_override_acknowledged && (
+                  <div className="alert alert--warning">
+                    Eligibility override recorded
+                    {application.eligibility_override_at &&
+                      ` on ${formatDateTime(application.eligibility_override_at)}`}
+                    {application.eligibility_override_reason && (
+                      <>
+                        <br />
+                        Reason: {application.eligibility_override_reason}
+                      </>
+                    )}
+                  </div>
+                )}
                 <p className="text-secondary text-sm" style={{ margin: 0 }}>
                   Approved {formatDateTime(application.approved_at)}
                   {application.approval_note && (
@@ -515,11 +550,52 @@ export default function ApplicationDetailPage() {
                     failed. Review the evidence summary before deciding.
                   </div>
                 )}
+                {eligibilityBlocked && (
+                  <div className="stack-col" style={{ marginBottom: 12 }}>
+                    <div className="alert alert--error">
+                      Hard eligibility requirements failed for this listing.
+                      Normal approval is blocked; approving anyway requires an
+                      explicit override acknowledgement and a recorded reason.
+                    </div>
+                    <label
+                      className="checkbox-row"
+                      htmlFor="eligibility-override-ack"
+                    >
+                      <input
+                        id="eligibility-override-ack"
+                        type="checkbox"
+                        checked={overrideAcknowledged}
+                        onChange={(event) =>
+                          setOverrideAcknowledged(event.target.checked)
+                        }
+                      />
+                      <span>
+                        I understand this role is marked not eligible and I
+                        want to override the block.
+                      </span>
+                    </label>
+                    <label
+                      className="form-label"
+                      htmlFor="eligibility-override-reason"
+                    >
+                      Override reason
+                    </label>
+                    <textarea
+                      id="eligibility-override-reason"
+                      className="textarea-input"
+                      maxLength={2000}
+                      rows={3}
+                      value={overrideReason}
+                      placeholder="Why are you applying despite the eligibility warning?"
+                      onChange={(event) => setOverrideReason(event.target.value)}
+                    />
+                  </div>
+                )}
                 <div className="decision-actions">
                   <button
                     type="button"
                     className="btn btn--primary"
-                    disabled={!application.factuality_ok || working}
+                    disabled={!canApprove}
                     onClick={() => {
                       setAction({ kind: 'confirm-approve' })
                       setNote('')
@@ -568,6 +644,11 @@ export default function ApplicationDetailPage() {
                           action.kind === 'confirm-approve'
                             ? 'btn btn--primary btn--sm'
                             : 'btn btn--sm'
+                        }
+                        disabled={
+                          action.kind === 'confirm-approve'
+                            ? !canApprove
+                            : working
                         }
                         onClick={confirmAction}
                       >

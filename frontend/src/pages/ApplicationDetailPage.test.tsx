@@ -65,6 +65,9 @@ function makeApplication(
     rejected_at: null,
     rejection_reason: null,
     submitted_at: null,
+    eligibility_override_acknowledged: false,
+    eligibility_override_reason: null,
+    eligibility_override_at: null,
     ...overrides,
   }
 }
@@ -167,6 +170,53 @@ describe('ApplicationDetailPage', () => {
     expect(approve).toBeDisabled()
     expect(screen.getByText(/cannot be approved/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Reject' })).toBeEnabled()
+  })
+
+  it('requires an explicit override acknowledgement and reason for ineligible roles', async () => {
+    const user = userEvent.setup()
+    getApplicationMock.mockResolvedValue(
+      makeApplication({ eligibility_status: 'ineligible' }),
+    )
+    approveMock.mockResolvedValue(
+      makeApplication({
+        status: 'approved',
+        approved_at: '2026-12-28T01:00:00Z',
+        approved_resume_sha256: 'abc123hash',
+        eligibility_override_acknowledged: true,
+        eligibility_override_reason: 'Equivalent experience',
+        eligibility_override_at: '2026-12-28T01:00:00Z',
+      }),
+    )
+
+    renderPage()
+
+    const approve = await screen.findByRole('button', { name: 'Approve' })
+    expect(approve).toBeDisabled()
+    expect(screen.getByText(/Normal approval is blocked/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Reject' })).toBeEnabled()
+
+    await user.click(screen.getByLabelText(/I understand this role/))
+    expect(approve).toBeDisabled()
+
+    await user.type(
+      screen.getByLabelText('Override reason'),
+      'Equivalent experience',
+    )
+    expect(approve).toBeEnabled()
+
+    await user.click(approve)
+    await user.click(screen.getByRole('button', { name: 'Confirm approval' }))
+
+    await waitFor(() =>
+      expect(approveMock).toHaveBeenCalledWith(5, undefined, {
+        acknowledged: true,
+        reason: 'Equivalent experience',
+      }),
+    )
+    expect(
+      await screen.findByText(/Eligibility override recorded/),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/Reason: Equivalent experience/)).toBeInTheDocument()
   })
 
   it('shows the hash-verified state for an approved application', async () => {

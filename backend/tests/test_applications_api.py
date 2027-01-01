@@ -3,6 +3,7 @@ from fastapi.testclient import TestClient
 from app.config import Settings
 from app.database.repositories.candidate_profiles import CandidateProfileRepository
 from app.database.repositories.job_sources import JobSourceRepository
+from app.database.repositories.jobs import JobRepository
 from app.database.session import session_scope
 from app.domain.candidate import (
     CandidateProfile,
@@ -10,7 +11,7 @@ from app.domain.candidate import (
     Skill,
     VerificationStatus,
 )
-from app.domain.jobs import JobListing, SearchQuery
+from app.domain.jobs import JobListing, SearchQuery, Seniority
 from app.integrations.job_sources.fixture import FixtureJobSource
 from app.main import create_app
 from app.services.discovery import DiscoveryService
@@ -65,6 +66,42 @@ def _app(tmp_path, *, with_profile: bool = True):
                     ],
                 )
             )
+    return app
+
+
+def _ineligible_app(tmp_path):
+    app = _app(tmp_path)
+    with session_scope(app.state.session_factory) as session:
+        CandidateProfileRepository(session).save(
+            CandidateProfile(
+                full_name="Basanta Example",
+                experience_level="entry",
+                field_verification={
+                    "full_name": CONFIRMED,
+                    "experience_level": CONFIRMED,
+                },
+                skills=[Skill(canonical_name="Python", verification_status=CONFIRMED)],
+                projects=[
+                    Project(
+                        name="Image classifier",
+                        description="Built a CNN with 92% accuracy.",
+                        technologies=["Python", "PyTorch"],
+                        verification_status=CONFIRMED,
+                    )
+                ],
+            )
+        )
+        JobRepository(session).add(
+            JobListing(
+                source="fixture",
+                external_id="2",
+                company="Senior Co",
+                title="Senior AI Engineer",
+                description="Requirements: Python, PyTorch.",
+                canonical_url="https://example.com/jobs/2",
+                seniority=Seniority.SENIOR,
+            )
+        )
     return app
 
 
@@ -142,6 +179,76 @@ def test_approve_records_approval_and_blocks_second_decision(tmp_path) -> None:
     assert (
         client.post(f"/api/v1/applications/{prepared['id']}/approve").status_code == 409
     )
+
+
+def test_ineligible_application_blocks_normal_approval_and_records_override(
+    tmp_path,
+) -> None:
+    client = TestClient(_ineligible_app(tmp_path))
+    prepared = client.post("/api/v1/applications", json={"job_id": 2}).json()
+    assert prepared["eligibility_status"] == "ineligible"
+    url = f"/api/v1/applications/{prepared['id']}/approve"
+
+    blocked = client.post(url)
+    assert blocked.status_code == 409
+    assert "acknowledge" in blocked.json()["detail"]
+
+    no_reason = client.post(url, json={"eligibility_override_acknowledged": True})
+    assert no_reason.status_code == 409
+    assert "reason" in no_reason.json()["detail"]
+
+    blank_reason = client.post(
+        url,
+        json={
+            "eligibility_override_acknowledged": True,
+            "eligibility_override_reason": "   ",
+        },
+    )
+    assert blank_reason.status_code == 409
+
+    approved = client.post(
+        url,
+        json={
+            "note": "Proceeding after manual check",
+            "eligibility_override_acknowledged": True,
+            "eligibility_override_reason": "Equivalent industry experience",
+        },
+    )
+    assert approved.status_code == 200
+    body = approved.json()
+    assert body["status"] == "approved"
+    assert body["eligibility_override_acknowledged"] is True
+    assert body["eligibility_override_reason"] == "Equivalent industry experience"
+    assert body["eligibility_override_at"] is not None
+
+    edited_markdown = body["resume_markdown"] + "\nManual edit.\n"
+    edited = client.patch(
+        f"/api/v1/applications/{prepared['id']}/resume",
+        json={"markdown": edited_markdown},
+    ).json()
+    assert edited["status"] == "ready_for_review"
+    assert edited["eligibility_override_acknowledged"] is False
+    assert edited["eligibility_override_reason"] is None
+    assert edited["eligibility_override_at"] is None
+
+    reapproval_without_override = client.post(url, json={"note": "Re-approved"})
+    assert reapproval_without_override.status_code == 409
+
+
+def test_eligibility_override_is_rejected_for_eligible_application(tmp_path) -> None:
+    client = TestClient(_app(tmp_path))
+    prepared = client.post("/api/v1/applications", json={"job_id": 1}).json()
+
+    response = client.post(
+        f"/api/v1/applications/{prepared['id']}/approve",
+        json={
+            "eligibility_override_acknowledged": True,
+            "eligibility_override_reason": "Not needed",
+        },
+    )
+
+    assert response.status_code == 409
+    assert "only valid for ineligible" in response.json()["detail"]
 
 
 def test_reject_records_reason_and_is_terminal(tmp_path) -> None:

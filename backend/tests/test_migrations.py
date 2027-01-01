@@ -42,6 +42,14 @@ def test_fresh_database_is_created_at_head_revision(tmp_path) -> None:
         column["name"] for column in inspect(engine).get_columns("search_runs")
     }
     assert {"attempts", "next_attempt_at"} <= search_run_columns
+    application_columns = {
+        column["name"] for column in inspect(engine).get_columns("applications")
+    }
+    assert {
+        "eligibility_override_acknowledged",
+        "eligibility_override_reason",
+        "eligibility_override_at",
+    } <= application_columns
     assert _current_revision(engine) == _head_revision()
 
 
@@ -73,6 +81,12 @@ def test_legacy_create_all_database_is_stamped_and_upgraded(tmp_path) -> None:
         # models includes them, so strip them to mimic a real legacy DB.
         connection.execute(text("DROP INDEX ix_jobs_canonical_url"))
         connection.execute(text("DROP TABLE search_runs"))
+        for column in (
+            "eligibility_override_at",
+            "eligibility_override_reason",
+            "eligibility_override_acknowledged",
+        ):
+            connection.execute(text(f"ALTER TABLE applications DROP COLUMN {column}"))
         connection.execute(
             text(
                 "INSERT INTO resumes (file_key, file_hash, file_type, is_original, "

@@ -6,6 +6,7 @@ from app.domain.applications import (
     Application,
     ApplicationStatus,
     ApplicationTransitionError,
+    EligibilityOverrideRequiredError,
     InvalidResumeEditError,
     approve,
     edit_resume,
@@ -69,6 +70,88 @@ def test_cannot_approve_twice_or_after_rejection() -> None:
 def test_cannot_approve_when_factuality_failed() -> None:
     with pytest.raises(ApplicationTransitionError):
         approve(_application(factuality_ok=False), at=NOW)
+
+
+def test_ineligible_application_requires_override_ack_and_reason() -> None:
+    ineligible = _application(eligibility_status="ineligible")
+
+    with pytest.raises(EligibilityOverrideRequiredError, match="acknowledge"):
+        approve(ineligible, at=NOW)
+    with pytest.raises(EligibilityOverrideRequiredError, match="reason"):
+        approve(ineligible, eligibility_override_acknowledged=True, at=NOW)
+    with pytest.raises(EligibilityOverrideRequiredError, match="reason"):
+        approve(
+            ineligible,
+            eligibility_override_acknowledged=True,
+            eligibility_override_reason="   ",
+            at=NOW,
+        )
+
+    overridden = approve(
+        ineligible,
+        note="Proceeding anyway",
+        eligibility_override_acknowledged=True,
+        eligibility_override_reason="  Equivalent industry experience  ",
+        at=NOW,
+    )
+
+    assert overridden.status == ApplicationStatus.APPROVED
+    assert overridden.eligibility_override_acknowledged is True
+    assert overridden.eligibility_override_reason == "Equivalent industry experience"
+    assert overridden.eligibility_override_at == NOW
+    assert mark_submitted(overridden, at=NOW).status == ApplicationStatus.SUBMITTED
+
+
+def test_override_is_rejected_for_eligible_application() -> None:
+    with pytest.raises(ApplicationTransitionError, match="only valid for ineligible"):
+        approve(
+            _application(),
+            eligibility_override_acknowledged=True,
+            eligibility_override_reason="Not needed",
+            at=NOW,
+        )
+
+
+def test_ineligible_submission_requires_recorded_override() -> None:
+    overridden = approve(
+        _application(eligibility_status="ineligible"),
+        eligibility_override_acknowledged=True,
+        eligibility_override_reason="Proceeding",
+        at=NOW,
+    )
+    forged = overridden.model_copy(
+        update={
+            "eligibility_override_acknowledged": False,
+            "eligibility_override_reason": None,
+            "eligibility_override_at": None,
+        }
+    )
+
+    with pytest.raises(ApplicationTransitionError, match="recorded eligibility"):
+        mark_submitted(forged, at=NOW)
+
+
+def test_edit_clears_eligibility_override_and_requires_it_again() -> None:
+    overridden = approve(
+        _application(eligibility_status="ineligible"),
+        eligibility_override_acknowledged=True,
+        eligibility_override_reason="Proceeding",
+        at=NOW,
+    )
+
+    edited = edit_resume(overridden, markdown=MARKDOWN + "Extra.\n", at=NOW)
+
+    assert edited.status == ApplicationStatus.READY_FOR_REVIEW
+    assert edited.eligibility_override_acknowledged is False
+    assert edited.eligibility_override_reason is None
+    assert edited.eligibility_override_at is None
+    with pytest.raises(EligibilityOverrideRequiredError):
+        approve(edited, at=NOW)
+
+
+def test_override_requires_reason_and_time_on_model() -> None:
+    with pytest.raises(ValueError, match="override requires"):
+        _application(eligibility_override_acknowledged=True)
 
 
 def test_reject_records_reason() -> None:

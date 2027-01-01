@@ -134,6 +134,29 @@ def test_saving_approval_persists_timestamps_and_hash(factory) -> None:
     assert loaded.approval_note == "Accurate"
 
 
+def test_saving_eligibility_override_persists_reason_and_time(factory) -> None:
+    job_id = _seed_job(factory)
+    with session_scope(factory) as session:
+        repo = ApplicationRepository(session)
+        saved = repo.add(_application(job_id, eligibility_status="ineligible"))
+        approved = approve(
+            saved,
+            eligibility_override_acknowledged=True,
+            eligibility_override_reason="Equivalent experience",
+            at=NOW,
+        )
+        repo.save(approved)
+
+    with session_scope(factory) as session:
+        loaded = ApplicationRepository(session).get(saved.id)
+
+    assert loaded is not None
+    assert loaded.eligibility_status == "ineligible"
+    assert loaded.eligibility_override_acknowledged is True
+    assert loaded.eligibility_override_reason == "Equivalent experience"
+    assert loaded.eligibility_override_at == NOW
+
+
 def test_duplicate_job_profile_resume_is_rejected_by_db(factory) -> None:
     from sqlalchemy.exc import IntegrityError
 

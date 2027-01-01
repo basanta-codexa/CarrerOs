@@ -113,10 +113,24 @@ export const api = {
       body: JSON.stringify({ job_id: jobId }),
     })
   },
-  approveApplication(id: number, note?: string): Promise<Application> {
+  approveApplication(
+    id: number,
+    note?: string,
+    eligibilityOverride?: { acknowledged: boolean; reason: string },
+  ): Promise<Application> {
+    const body: {
+      note?: string
+      eligibility_override_acknowledged?: boolean
+      eligibility_override_reason?: string
+    } = {}
+    if (note) body.note = note
+    if (eligibilityOverride?.acknowledged) {
+      body.eligibility_override_acknowledged = true
+      body.eligibility_override_reason = eligibilityOverride.reason
+    }
     return request<Application>(`/api/v1/applications/${id}/approve`, {
       method: 'POST',
-      body: JSON.stringify(note ? { note } : {}),
+      body: JSON.stringify(body),
     })
   },
   rejectApplication(id: number, reason?: string): Promise<Application> {

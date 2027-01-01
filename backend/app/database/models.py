@@ -11,6 +11,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -184,5 +185,12 @@ class ApplicationRecord(Base):
     )
     rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     submitted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    eligibility_override_acknowledged: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
+    eligibility_override_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    eligibility_override_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )

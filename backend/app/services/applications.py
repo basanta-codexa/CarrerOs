@@ -100,9 +100,23 @@ class ApplicationService:
     ) -> list[Application]:
         return self._applications.list(job_id=job_id, status=status)
 
-    def approve(self, application_id: int, *, note: str | None = None) -> Application:
+    def approve(
+        self,
+        application_id: int,
+        *,
+        note: str | None = None,
+        eligibility_override_acknowledged: bool = False,
+        eligibility_override_reason: str | None = None,
+    ) -> Application:
         application = self.get(application_id)
-        return self._applications.save(approve(application, note=note))
+        return self._applications.save(
+            approve(
+                application,
+                note=note,
+                eligibility_override_acknowledged=eligibility_override_acknowledged,
+                eligibility_override_reason=eligibility_override_reason,
+            )
+        )
 
     def reject(self, application_id: int, *, reason: str | None = None) -> Application:
         application = self.get(application_id)

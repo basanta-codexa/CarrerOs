@@ -28,6 +28,10 @@ class ApplicationTransitionError(ValueError):
     """Raised when an application status change is not allowed."""
 
 
+class EligibilityOverrideRequiredError(ApplicationTransitionError):
+    """Raised when approval of an ineligible application lacks a valid override."""
+
+
 class InvalidResumeEditError(ValueError):
     """Raised when a resume edit is empty or otherwise invalid."""
 
@@ -68,11 +72,21 @@ class Application(BaseModel):
     rejected_at: datetime | None = None
     rejection_reason: str | None = None
     submitted_at: datetime | None = None
+    eligibility_override_acknowledged: bool = False
+    eligibility_override_reason: str | None = None
+    eligibility_override_at: datetime | None = None
 
     @model_validator(mode="after")
     def _check_resume_digest(self) -> Self:
         if self.resume_sha256 != resume_digest(self.resume_markdown):
             raise ValueError("resume_sha256 does not match resume_markdown")
+        if self.eligibility_override_acknowledged and (
+            not (self.eligibility_override_reason or "").strip()
+            or self.eligibility_override_at is None
+        ):
+            raise ValueError(
+                "eligibility override requires an acknowledgement time and reason"
+            )
         return self
 
 
@@ -113,6 +127,9 @@ def edit_resume(
                 "approved_at": None,
                 "approved_resume_sha256": None,
                 "approval_note": None,
+                "eligibility_override_acknowledged": False,
+                "eligibility_override_reason": None,
+                "eligibility_override_at": None,
             }
         )
     return application.model_copy(update=updates)
@@ -129,9 +146,16 @@ def approve(
     application: Application,
     *,
     note: str | None = None,
+    eligibility_override_acknowledged: bool = False,
+    eligibility_override_reason: str | None = None,
     at: datetime | None = None,
 ) -> Application:
-    """Record the candidate's approval of this exact resume."""
+    """Record the candidate's approval of this exact resume.
+
+    Hard eligibility failures block normal approval. Approving an ineligible
+    application requires an explicit override acknowledgement and a recorded
+    reason explaining why the candidate is proceeding anyway.
+    """
     if application.status != ApplicationStatus.READY_FOR_REVIEW:
         raise ApplicationTransitionError(
             f"cannot approve an application in status {application.status.value!r}"
@@ -142,15 +166,45 @@ def approve(
         )
     _check_digest(application)
     now = at or _utcnow()
-    return application.model_copy(
-        update={
-            "status": ApplicationStatus.APPROVED,
-            "approved_at": now,
-            "approved_resume_sha256": application.resume_sha256,
-            "approval_note": note,
-            "updated_at": now,
-        }
-    )
+    override_reason = (eligibility_override_reason or "").strip()
+    updates: dict[str, object] = {
+        "status": ApplicationStatus.APPROVED,
+        "approved_at": now,
+        "approved_resume_sha256": application.resume_sha256,
+        "approval_note": note,
+        "updated_at": now,
+    }
+    if application.eligibility_status == "ineligible":
+        if not eligibility_override_acknowledged:
+            raise EligibilityOverrideRequiredError(
+                "this application is ineligible and cannot be approved normally; "
+                "acknowledge the eligibility override explicitly to continue"
+            )
+        if not override_reason:
+            raise EligibilityOverrideRequiredError(
+                "approving an ineligible application requires a recorded "
+                "override reason"
+            )
+        updates.update(
+            {
+                "eligibility_override_acknowledged": True,
+                "eligibility_override_reason": override_reason,
+                "eligibility_override_at": now,
+            }
+        )
+    elif eligibility_override_acknowledged or override_reason:
+        raise ApplicationTransitionError(
+            "eligibility override is only valid for ineligible applications"
+        )
+    else:
+        updates.update(
+            {
+                "eligibility_override_acknowledged": False,
+                "eligibility_override_reason": None,
+                "eligibility_override_at": None,
+            }
+        )
+    return application.model_copy(update=updates)
 
 
 def reject(
@@ -201,6 +255,14 @@ def mark_submitted(
         )
     if application.approved_at is None:
         raise ApplicationTransitionError("approval timestamp is missing")
+    if application.eligibility_status == "ineligible" and not (
+        application.eligibility_override_acknowledged
+        and (application.eligibility_override_reason or "").strip()
+    ):
+        raise ApplicationTransitionError(
+            "ineligible applications require a recorded eligibility override "
+            "before submission"
+        )
     now = at or _utcnow()
     return application.model_copy(
         update={
