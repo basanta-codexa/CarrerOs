@@ -49,6 +49,15 @@ def test_closed_listing_is_ineligible() -> None:
     assert result.issues[0].code == "listing_closed"
 
 
+def test_possibly_closed_listing_needs_review() -> None:
+    result = evaluate_eligibility(_profile(), _job(status=JobStatus.POSSIBLY_CLOSED))
+
+    assert result.status == EligibilityStatus.NEEDS_REVIEW
+    assert result.is_blocked is False
+    assert result.issues[0].code == "listing_possibly_closed"
+    assert result.issues[0].blocking is False
+
+
 def test_senior_role_blocks_entry_candidate() -> None:
     result = evaluate_eligibility(
         _profile(experience_level="fresher"),

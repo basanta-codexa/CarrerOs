@@ -156,7 +156,10 @@ npm run build
 ```
 
 Both suites run in GitHub Actions on every push and pull request
-(`.github/workflows/ci.yml`).
+(`.github/workflows/ci.yml`). The backend suite includes an end-to-end workflow
+test (`backend/tests/test_end_to_end_workflow.py`) that uploads a synthetic
+resume, reviews claims one by one, discovers fixture jobs, matches, tailors,
+checks factuality, and approves an application.
 
 ### Database changes
 
@@ -190,7 +193,7 @@ frontend/src/
   api/          typed client + response types mirroring the backend models
   components/   badges and other shared bits
   lib/          labels and date formatting
-  pages/        Home, Profile, Search, Jobs, Job detail, Applications
+  pages/        Home, Profile, Search, Jobs, Job detail, Applications, Data
   *.test.tsx    tests, next to the code they cover
 backend/migrations/  Alembic environment and versioned schema migrations
 backend/tests/  pytest suite

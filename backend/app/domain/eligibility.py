@@ -86,6 +86,16 @@ def evaluate_eligibility(
                 blocking=True,
             )
         )
+    elif listing.status == JobStatus.POSSIBLY_CLOSED:
+        issues.append(
+            EligibilityIssue(
+                code="listing_possibly_closed",
+                message=(
+                    "This listing no longer appears on its job board and may be "
+                    "closed; confirm it is still open before applying."
+                ),
+            )
+        )
 
     seniority_issues = _seniority_issues(profile, listing, extracted)
     issues.extend(seniority_issues)

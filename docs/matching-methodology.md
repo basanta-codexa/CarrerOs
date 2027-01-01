@@ -99,6 +99,13 @@ no issues is `eligible`.
 
 - **Confirmed closed listing** (`listing_closed`, blocking): a listing whose
   status is `confirmed_closed` is not worth applying to regardless of fit.
+- **Listing missing from its board sweep** (`listing_possibly_closed`, review):
+  a listing that disappeared from a job board's open-listing sweep is marked
+  `possibly_closed` and hidden from the default job list, but matching asks the
+  candidate to confirm it is still open instead of blocking it outright. Job
+  boards can drop or paginate postings briefly, so disappearance is a review
+  flag rather than proof of closure. If the posting reappears in a later sweep,
+  discovery reactivates it.
 - **Entry-level candidate vs senior/lead role** (`seniority_mismatch`,
   blocking): an entry-level, junior, student, graduate, or intern profile
   against a `senior` or `lead` job is blocked. This is asymmetric on purpose:
