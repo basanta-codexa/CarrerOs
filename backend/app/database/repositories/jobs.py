@@ -70,6 +70,10 @@ def listing_from_record(record: JobRecord) -> JobListing:
             country=record.country,
             city=record.city,
             work_mode=WorkMode(record.work_mode),
+            eligible_countries=list(record.eligible_countries or []),
+            work_authorization_required=record.work_authorization_required,
+            sponsorship_available=record.sponsorship_available,
+            timezone_restrictions=list(record.timezone_restrictions or []),
         ),
         employment_type=EmploymentType(record.employment_type),
         seniority=Seniority(record.seniority),
@@ -106,6 +110,16 @@ class ExistingJobsIndex:
         self.by_fingerprint.setdefault(record.fingerprint, record)
 
 
+def apply_location_metadata(record: JobRecord, location: JobLocation) -> None:
+    record.country = location.country
+    record.city = location.city
+    record.work_mode = location.work_mode.value
+    record.eligible_countries = list(location.eligible_countries)
+    record.work_authorization_required = location.work_authorization_required
+    record.sponsorship_available = location.sponsorship_available
+    record.timezone_restrictions = list(location.timezone_restrictions)
+
+
 class JobRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
@@ -118,9 +132,6 @@ class JobRepository:
             title=listing.title,
             description=listing.description,
             canonical_url=str(listing.canonical_url),
-            country=listing.location.country,
-            city=listing.location.city,
-            work_mode=listing.location.work_mode.value,
             employment_type=listing.employment_type.value,
             seniority=listing.seniority.value,
             status=listing.status.value,
@@ -129,6 +140,7 @@ class JobRepository:
             first_seen_at=listing.first_seen_at,
             last_seen_at=listing.last_seen_at,
         )
+        apply_location_metadata(record, listing.location)
         self._session.add(record)
         if flush:
             self._session.flush()

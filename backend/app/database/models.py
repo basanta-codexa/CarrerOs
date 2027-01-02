@@ -70,6 +70,12 @@ class JobRecord(Base):
     country: Mapped[str | None] = mapped_column(Text, nullable=True)
     city: Mapped[str | None] = mapped_column(Text, nullable=True)
     work_mode: Mapped[str] = mapped_column(String(16), nullable=False)
+    eligible_countries: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    work_authorization_required: Mapped[bool | None] = mapped_column(
+        Boolean, nullable=True
+    )
+    sponsorship_available: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    timezone_restrictions: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
     employment_type: Mapped[str] = mapped_column(String(16), nullable=False)
     seniority: Mapped[str] = mapped_column(String(16), nullable=False)
     status: Mapped[str] = mapped_column(String(24), nullable=False)

@@ -11,6 +11,10 @@ from pydantic import BaseModel, Field
 
 from app.domain.candidate import CandidateProfile
 from app.domain.jobs import JobListing, JobStatus, Seniority, WorkMode
+from app.domain.location_metadata import (
+    is_known_country,
+    location_matches_restriction,
+)
 from app.domain.requirements import ExtractedRequirements
 
 
@@ -131,6 +135,27 @@ def evaluate_eligibility(
                 ),
             )
         )
+    if listing.location.sponsorship_available is False:
+        issues.append(
+            EligibilityIssue(
+                code="sponsorship_unavailable",
+                message=(
+                    "The listing states visa sponsorship is not available; "
+                    "confirm you can work without sponsorship."
+                ),
+            )
+        )
+    if listing.location.timezone_restrictions:
+        restrictions = ", ".join(listing.location.timezone_restrictions)
+        issues.append(
+            EligibilityIssue(
+                code="timezone_restriction",
+                message=(
+                    f"Listing restricts location or time zone to {restrictions}; "
+                    "confirm your location fits."
+                ),
+            )
+        )
 
     if any(issue.blocking for issue in issues):
         status = EligibilityStatus.INELIGIBLE
@@ -230,42 +255,65 @@ def _location_issues(
     profile: CandidateProfile, listing: JobListing
 ) -> list[EligibilityIssue]:
     location = listing.location
-    candidate_location = (profile.location or "").lower()
-    eligible = [country.lower() for country in location.eligible_countries]
+    candidate_location = (profile.location or "").strip()
+    eligible = [country for country in location.eligible_countries if country.strip()]
 
-    if location.work_mode == WorkMode.REMOTE and eligible:
+    if location.work_mode == WorkMode.REMOTE:
+        if not eligible and location.country:
+            eligible = [location.country]
+        if not eligible:
+            return []
         if not candidate_location:
             return [
                 EligibilityIssue(
                     code="eligible_countries_unknown",
                     message=(
                         "Remote role restricted to "
-                        f"{', '.join(location.eligible_countries)}; "
+                        f"{', '.join(eligible)}; "
                         "your location is not set."
                     ),
                 )
             ]
-        if not any(country in candidate_location for country in eligible):
+        if any(
+            location_matches_restriction(candidate_location, country)
+            for country in eligible
+        ):
+            return []
+        if all(is_known_country(country) for country in eligible):
             return [
                 EligibilityIssue(
                     code="country_not_eligible",
                     message=(
                         "Remote role is only open to applicants in "
-                        f"{', '.join(location.eligible_countries)}."
+                        f"{', '.join(eligible)}."
                     ),
                     blocking=True,
                 )
             ]
-        return []
+        return [
+            EligibilityIssue(
+                code="location_restriction_unknown",
+                message=(
+                    "Remote role is restricted to "
+                    f"{', '.join(eligible)}; confirm your location fits."
+                ),
+            )
+        ]
 
     if location.work_mode in (WorkMode.ONSITE, WorkMode.HYBRID):
-        job_country = (location.country or "").lower()
+        allowed_countries = [
+            country for country in location.eligible_countries if country.strip()
+        ]
+        if location.country:
+            allowed_countries.append(location.country)
         job_city = (location.city or "").lower()
-        if candidate_location and job_country:
-            if (
-                job_country not in candidate_location
-                and job_city not in candidate_location
-            ):
+        if candidate_location and (allowed_countries or job_city):
+            country_match = any(
+                location_matches_restriction(candidate_location, country)
+                for country in allowed_countries
+            )
+            city_match = bool(job_city) and job_city in candidate_location.lower()
+            if not country_match and not city_match:
                 return [
                     EligibilityIssue(
                         code="relocation_unknown",

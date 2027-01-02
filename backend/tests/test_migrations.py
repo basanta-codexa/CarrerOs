@@ -50,6 +50,13 @@ def test_fresh_database_is_created_at_head_revision(tmp_path) -> None:
         "eligibility_override_reason",
         "eligibility_override_at",
     } <= application_columns
+    job_columns = {column["name"] for column in inspect(engine).get_columns("jobs")}
+    assert {
+        "eligible_countries",
+        "work_authorization_required",
+        "sponsorship_available",
+        "timezone_restrictions",
+    } <= job_columns
     assert _current_revision(engine) == _head_revision()
 
 
@@ -87,6 +94,13 @@ def test_legacy_create_all_database_is_stamped_and_upgraded(tmp_path) -> None:
             "eligibility_override_acknowledged",
         ):
             connection.execute(text(f"ALTER TABLE applications DROP COLUMN {column}"))
+        for column in (
+            "eligible_countries",
+            "work_authorization_required",
+            "sponsorship_available",
+            "timezone_restrictions",
+        ):
+            connection.execute(text(f"ALTER TABLE jobs DROP COLUMN {column}"))
         connection.execute(
             text(
                 "INSERT INTO resumes (file_key, file_hash, file_type, is_original, "

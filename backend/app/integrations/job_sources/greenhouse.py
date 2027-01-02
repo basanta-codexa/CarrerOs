@@ -5,7 +5,12 @@ from typing import Any
 
 import httpx
 
-from app.domain.jobs import JobListing, JobLocation, SearchQuery, WorkMode
+from app.domain.jobs import JobListing, SearchQuery, WorkMode
+from app.domain.location_metadata import (
+    parse_location_text,
+    restriction_flags_from_fields,
+    work_mode_from_value,
+)
 from app.integrations.job_sources.base import (
     JobSource,
     JobSourceFetchError,
@@ -13,6 +18,7 @@ from app.integrations.job_sources.base import (
     SourceInfo,
 )
 from app.integrations.job_sources.filtering import filter_listings
+from app.integrations.job_sources.location_parsing import build_job_location
 
 _API_BASE = "https://boards-api.greenhouse.io/v1/boards"
 _TAG_RE = re.compile(r"<[^>]+>")
@@ -112,7 +118,28 @@ def parse_greenhouse_jobs(
         location_name = (
             _clean_text(location.get("name")) if isinstance(location, dict) else ""
         )
-        remote = "remote" in f"{title} {location_name}".lower()
+        structured_country = (
+            _clean_text(location.get("country")) if isinstance(location, dict) else ""
+        )
+        metadata_fields, metadata_locations = _metadata_fields(raw.get("metadata"))
+        explicit_mode = _metadata_work_mode(metadata_fields)
+        work_authorization, sponsorship = restriction_flags_from_fields(metadata_fields)
+        parsed_location = parse_location_text(location_name)
+        work_mode = explicit_mode
+        if work_mode is None and parsed_location.work_mode is None:
+            if "remote" in f"{title} {location_name}".lower():
+                work_mode = WorkMode.REMOTE
+        description = _html_to_text(raw.get("content"))
+        job_location = build_job_location(
+            city=location_name
+            or (metadata_locations[0] if metadata_locations else None),
+            country=structured_country or None,
+            work_mode=work_mode,
+            location_texts=[location_name, *metadata_locations],
+            work_authorization_required=work_authorization,
+            sponsorship_available=sponsorship,
+            description=description,
+        )
 
         listings.append(
             JobListing(
@@ -120,16 +147,63 @@ def parse_greenhouse_jobs(
                 external_id=raw.get("id"),
                 company=company_name or board_token,
                 title=title,
-                description=_html_to_text(raw.get("content")),
+                description=description,
                 canonical_url=absolute_url,
-                location=JobLocation(
-                    city=location_name or None,
-                    work_mode=WorkMode.REMOTE if remote else WorkMode.UNKNOWN,
-                ),
+                location=job_location,
                 published_at=_parse_datetime(raw.get("updated_at")),
             )
         )
     return listings
+
+
+def _metadata_fields(value: Any) -> tuple[list[tuple[str, object]], list[str]]:
+    fields: list[tuple[str, object]] = []
+    locations: list[str] = []
+    if not isinstance(value, list):
+        return fields, locations
+    for entry in value:
+        if not isinstance(entry, dict):
+            continue
+        name = _clean_text(entry.get("name"))
+        if not name:
+            continue
+        raw_value = entry.get("value")
+        fields.append((name, raw_value))
+        lowered = name.lower()
+        if "location" not in lowered or "type" in lowered:
+            continue
+        if isinstance(raw_value, list):
+            locations.extend(
+                item.strip()
+                for item in raw_value
+                if isinstance(item, str) and item.strip()
+            )
+        elif isinstance(raw_value, str) and raw_value.strip():
+            locations.append(raw_value.strip())
+    return fields, locations
+
+
+def _metadata_work_mode(fields: list[tuple[str, object]]) -> WorkMode | None:
+    for name, value in fields:
+        lowered = name.lower()
+        if not any(
+            marker in lowered
+            for marker in (
+                "location type",
+                "workplace type",
+                "work type",
+                "remote status",
+            )
+        ):
+            continue
+        if isinstance(value, list):
+            text = " ".join(item for item in value if isinstance(item, str))
+        else:
+            text = value if isinstance(value, str) else ""
+        mode = work_mode_from_value(text)
+        if mode is not None:
+            return mode
+    return None
 
 
 def _clean_text(value: Any) -> str:

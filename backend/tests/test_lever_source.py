@@ -49,6 +49,45 @@ def test_parse_lever_postings() -> None:
     assert second.published_at is None
 
 
+def test_parse_preserves_lever_country_workplace_and_sponsorship() -> None:
+    payload = [
+        {
+            "id": "meta-1",
+            "text": "ML Engineer",
+            "hostedUrl": "https://jobs.lever.co/acme/meta-1",
+            "country": "DE",
+            "workplaceType": "remote",
+            "categories": {
+                "location": "Remote, Germany",
+                "commitment": "Full-time",
+                "allLocations": ["Remote, Germany", "Remote, Austria"],
+            },
+            "descriptionPlain": "Visa sponsorship is not available.",
+        },
+        {
+            "id": "meta-2",
+            "text": "Data Engineer",
+            "hostedUrl": "https://jobs.lever.co/acme/meta-2",
+            "country": "GB",
+            "workplaceType": "onsite",
+            "categories": {"location": "London, United Kingdom"},
+        },
+    ]
+
+    first, second = parse_lever_postings(payload, "acme")
+
+    assert first.location.country == "DE"
+    assert first.location.work_mode == WorkMode.REMOTE
+    assert "DE" in first.location.eligible_countries
+    assert "Germany" in first.location.eligible_countries
+    assert "Austria" in first.location.eligible_countries
+    assert first.location.sponsorship_available is False
+
+    assert second.location.country == "GB"
+    assert second.location.work_mode == WorkMode.ONSITE
+    assert second.location.eligible_countries == []
+
+
 def test_parse_rejects_non_list_payload() -> None:
     with pytest.raises(JobSourceParseError):
         parse_lever_postings({"postings": []}, "acme")

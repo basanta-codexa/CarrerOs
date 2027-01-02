@@ -9,10 +9,10 @@ from bs4 import BeautifulSoup
 from app.domain.jobs import (
     EmploymentType,
     JobListing,
-    JobLocation,
     SearchQuery,
     WorkMode,
 )
+from app.domain.location_metadata import parse_location_text, work_mode_from_value
 from app.integrations.job_sources.base import (
     JobSource,
     JobSourceFetchError,
@@ -20,6 +20,7 @@ from app.integrations.job_sources.base import (
     SourceInfo,
 )
 from app.integrations.job_sources.filtering import filter_listings
+from app.integrations.job_sources.location_parsing import build_job_location
 
 _API_BASE = "https://api.ashbyhq.com/posting-api/job-board"
 
@@ -111,7 +112,38 @@ def parse_ashby_jobs(
             continue
 
         location_name = _location_name(raw.get("location"))
-        remote = "remote" in f"{title} {location_name}".lower()
+        address_country, address_city = _address_fields(raw.get("address"))
+        secondary_locations: list[str] = []
+        secondary_countries: list[str] = []
+        secondary_locations_raw = raw.get("secondaryLocations")
+        if isinstance(secondary_locations_raw, list):
+            for secondary in secondary_locations_raw:
+                if not isinstance(secondary, dict):
+                    continue
+                secondary_name = _location_name(secondary.get("location"))
+                if secondary_name:
+                    secondary_locations.append(secondary_name)
+                secondary_country, _ = _address_fields(secondary.get("address"))
+                if secondary_country:
+                    secondary_countries.append(secondary_country)
+
+        explicit_mode = work_mode_from_value(raw.get("workplaceType"))
+        if explicit_mode is None and raw.get("isRemote") is True:
+            explicit_mode = WorkMode.REMOTE
+        parsed_location = parse_location_text(location_name)
+        work_mode = explicit_mode
+        if work_mode is None and parsed_location.work_mode is None:
+            if "remote" in f"{title} {location_name}".lower():
+                work_mode = WorkMode.REMOTE
+        description = _description(raw)
+        job_location = build_job_location(
+            city=location_name or address_city or None,
+            country=address_country or None,
+            work_mode=work_mode,
+            location_texts=[location_name, *secondary_locations],
+            eligible_countries=secondary_countries,
+            description=description,
+        )
 
         listings.append(
             JobListing(
@@ -119,17 +151,25 @@ def parse_ashby_jobs(
                 external_id=raw.get("id"),
                 company=company_name or board_name,
                 title=title,
-                description=_description(raw),
+                description=description,
                 canonical_url=url,
-                location=JobLocation(
-                    city=location_name or None,
-                    work_mode=WorkMode.REMOTE if remote else WorkMode.UNKNOWN,
-                ),
+                location=job_location,
                 employment_type=_employment_type(raw.get("employmentType")),
                 published_at=_parse_datetime(raw.get("publishedAt")),
             )
         )
     return listings
+
+
+def _address_fields(value: Any) -> tuple[str, str]:
+    if not isinstance(value, dict):
+        return "", ""
+    postal = value.get("postalAddress")
+    if not isinstance(postal, dict):
+        return "", ""
+    country = _clean_text(postal.get("addressCountry"))
+    city = _clean_text(postal.get("addressLocality"))
+    return country, city
 
 
 def _description(raw: dict[str, Any]) -> str:

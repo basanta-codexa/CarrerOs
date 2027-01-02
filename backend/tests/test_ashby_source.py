@@ -57,6 +57,76 @@ def test_parse_ashby_payload() -> None:
     assert second.employment_type == EmploymentType.INTERNSHIP
 
 
+def test_parse_preserves_ashby_address_workplace_and_secondary_locations() -> None:
+    payload = {
+        "jobs": [
+            {
+                "id": "job-meta",
+                "title": "ML Engineer",
+                "applyUrl": "https://jobs.ashbyhq.com/acme/job-meta",
+                "location": "San Francisco",
+                "workplaceType": "Hybrid",
+                "isRemote": True,
+                "address": {
+                    "postalAddress": {
+                        "addressCountry": "United States",
+                        "addressLocality": "San Francisco",
+                        "addressRegion": "California",
+                    }
+                },
+                "secondaryLocations": [
+                    {
+                        "location": "Toronto",
+                        "address": {
+                            "postalAddress": {
+                                "addressCountry": "Canada",
+                                "addressLocality": "Toronto",
+                            }
+                        },
+                    }
+                ],
+                "descriptionPlain": "Must be located in Canada.",
+            },
+            {
+                "id": "job-region",
+                "title": "Data Engineer",
+                "applyUrl": "https://jobs.ashbyhq.com/acme/job-region",
+                "location": "Remote, AMER",
+                "workplaceType": "Remote",
+                "descriptionPlain": "Build pipelines.",
+            },
+            {
+                "id": "job-address",
+                "title": "Applied Scientist",
+                "applyUrl": "https://jobs.ashbyhq.com/acme/job-address",
+                "workplaceType": "OnSite",
+                "address": {
+                    "postalAddress": {
+                        "addressCountry": "Germany",
+                        "addressLocality": "Berlin",
+                    }
+                },
+            },
+        ]
+    }
+
+    first, second, third = parse_ashby_jobs(payload, "acme")
+
+    assert first.location.work_mode == WorkMode.HYBRID
+    assert first.location.country == "United States"
+    assert first.location.city == "San Francisco"
+    assert "Canada" in first.location.eligible_countries
+
+    assert second.location.work_mode == WorkMode.REMOTE
+    assert second.location.country is None
+    assert second.location.eligible_countries == []
+    assert second.location.timezone_restrictions == ["AMER"]
+
+    assert third.location.work_mode == WorkMode.ONSITE
+    assert third.location.country == "Germany"
+    assert third.location.city == "Berlin"
+
+
 def test_parse_rejects_payload_without_jobs_list() -> None:
     with pytest.raises(JobSourceParseError):
         parse_ashby_jobs({"results": []}, "acme")

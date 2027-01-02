@@ -16,9 +16,11 @@ from app.domain.jobs import (
     SearchQuery,
     WorkMode,
 )
+from app.domain.location_metadata import parse_country_field
 from app.integrations.job_sources.base import JobSource, SourceInfo
 from app.integrations.job_sources.filtering import filter_listings
 from app.integrations.job_sources.http_fetching import PoliteFetcher
+from app.integrations.job_sources.location_parsing import build_job_location
 
 _JOB_LINK_RE = re.compile(r"(job|career|opening|position|vacanc|apply|role)", re.I)
 _MAX_DETAIL_PAGES = 50
@@ -153,13 +155,14 @@ def _listing_from_posting(
         return None
     org = posting.get("hiringOrganization")
     company_name = _clean(org.get("name")) if isinstance(org, dict) else ""
-    location = _location_from_posting(posting)
+    description = _clean_html_text(posting.get("description"))
+    location = _location_from_posting(posting, description=description)
     return JobListing(
         source=source,
         external_id=_string_or_none(posting.get("identifier")),
         company=company_name or company,
         title=title,
-        description=_clean_html_text(posting.get("description")),
+        description=description,
         canonical_url=url,
         location=location,
         employment_type=_employment_type(posting.get("employmentType")),
@@ -167,29 +170,75 @@ def _listing_from_posting(
     )
 
 
-def _location_from_posting(posting: dict[str, Any]) -> JobLocation:
-    raw_location = posting.get("jobLocation")
-    city: str | None = None
-    country: str | None = None
-    if isinstance(raw_location, list) and raw_location:
-        raw_location = raw_location[0]
-    if isinstance(raw_location, dict):
+def _country_from_address(value: Any) -> str:
+    if isinstance(value, dict):
+        return _clean(value.get("name")) or _clean(value.get("identifier"))
+    return _clean(value)
+
+
+def _applicant_requirement_values(value: Any) -> list[str]:
+    """Collect country/region names or codes from schema.org requirements."""
+    results: list[str] = []
+    if isinstance(value, list):
+        for item in value:
+            results.extend(_applicant_requirement_values(item))
+        return results
+    if isinstance(value, str):
+        return [value.strip()] if value.strip() else []
+    if isinstance(value, dict):
+        for key in (
+            "name",
+            "identifier",
+            "addressCountry",
+            "addressRegion",
+            "addressLocality",
+        ):
+            if key in value:
+                results.extend(_applicant_requirement_values(value[key]))
+    return results
+
+
+def _location_from_posting(
+    posting: dict[str, Any], *, description: str = ""
+) -> JobLocation:
+    raw_locations = posting.get("jobLocation")
+    if not isinstance(raw_locations, list):
+        raw_locations = [raw_locations] if raw_locations is not None else []
+
+    cities: list[str] = []
+    countries: list[str] = []
+    for raw_location in raw_locations:
+        if not isinstance(raw_location, dict):
+            continue
         address = raw_location.get("address")
-        if isinstance(address, dict):
-            city = _clean(address.get("addressLocality")) or None
-            raw_country = address.get("addressCountry")
-            if isinstance(raw_country, dict):
-                country = _clean(raw_country.get("name")) or None
-            else:
-                country = _clean(raw_country) or None
-    remote = (
-        str(posting.get("jobLocationType", "")).upper() == "TELECOMMUTE"
-        or "remote" in (city or "").lower()
-    )
-    return JobLocation(
+        if not isinstance(address, dict):
+            continue
+        city = _clean(address.get("addressLocality"))
+        country = _country_from_address(address.get("addressCountry"))
+        if city:
+            cities.append(city)
+        if country:
+            countries.append(country)
+
+    requirements: list[str] = []
+    for raw_requirement in _applicant_requirement_values(
+        posting.get("applicantLocationRequirements")
+    ):
+        requirements.extend(parse_country_field(raw_requirement))
+
+    remote = str(posting.get("jobLocationType", "")).upper() == "TELECOMMUTE"
+    city = cities[0] if cities else None
+    country = countries[0] if countries else None
+    location_texts: list[str] = [*cities, *countries]
+    work_mode = WorkMode.REMOTE if remote else None
+    return build_job_location(
         city=city,
         country=country,
-        work_mode=WorkMode.REMOTE if remote else WorkMode.UNKNOWN,
+        work_mode=work_mode,
+        location_texts=location_texts,
+        eligible_countries=requirements if remote else (),
+        description=description,
+        derive_remote_restrictions=not (remote and requirements),
     )
 
 

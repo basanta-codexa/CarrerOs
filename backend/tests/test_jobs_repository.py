@@ -62,6 +62,32 @@ def test_add_and_roundtrip_listing(factory) -> None:
     assert restored.employment_type == EmploymentType.FULL_TIME
 
 
+def test_add_and_roundtrip_location_restrictions(factory) -> None:
+    location = JobLocation(
+        country="DE",
+        city="Remote - Germany",
+        work_mode=WorkMode.REMOTE,
+        eligible_countries=["DE", "Germany"],
+        work_authorization_required=True,
+        sponsorship_available=False,
+        timezone_restrictions=["CET"],
+    )
+    original = _listing().model_copy(update={"location": location})
+
+    with session_scope(factory) as session:
+        job_id = JobRepository(session).add(original).id
+
+    with session_scope(factory) as session:
+        restored = listing_from_record(JobRepository(session).get(job_id))
+
+    assert restored.location.country == "DE"
+    assert restored.location.work_mode == WorkMode.REMOTE
+    assert restored.location.eligible_countries == ["DE", "Germany"]
+    assert restored.location.work_authorization_required is True
+    assert restored.location.sponsorship_available is False
+    assert restored.location.timezone_restrictions == ["CET"]
+
+
 def test_find_by_source_and_external_id(factory) -> None:
     with session_scope(factory) as session:
         repo = JobRepository(session)

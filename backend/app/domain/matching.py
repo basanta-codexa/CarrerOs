@@ -267,6 +267,8 @@ def _location_fit(
         return 40.0
     if "eligible_countries_unknown" in codes:
         return 50.0
+    if "location_restriction_unknown" in codes or "timezone_restriction" in codes:
+        return 50.0
     if listing.location.work_mode == WorkMode.UNKNOWN and not listing.location.country:
         if not listing.location.eligible_countries:
             return None

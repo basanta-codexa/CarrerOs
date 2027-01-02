@@ -12,6 +12,10 @@ from app.domain.jobs import (
     SearchQuery,
     WorkMode,
 )
+from app.domain.location_metadata import (
+    canonical_country,
+    restriction_flags_from_fields,
+)
 from app.integrations.job_sources.base import (
     JobSource,
     JobSourceFetchError,
@@ -19,6 +23,7 @@ from app.integrations.job_sources.base import (
     SourceInfo,
 )
 from app.integrations.job_sources.filtering import filter_listings
+from app.integrations.job_sources.location_parsing import build_job_location
 
 _API_BASE = "https://api.smartrecruiters.com/v1/companies"
 _PAGE_SIZE = 100
@@ -192,13 +197,19 @@ def parse_smartrecruiters_posting(
     url = _first_string(payload, ("postingUrl", "applyUrl", "ref"))
     if not title or not url:
         return None
-    location = _location_from_payload(payload.get("location"))
+    description = _description(payload)
+    custom_fields = _custom_fields(payload.get("customField"))
+    location = _location_from_payload(
+        payload.get("location"),
+        custom_fields=custom_fields,
+        description=description,
+    )
     return JobListing(
         source=f"smartrecruiters:{company}",
         external_id=_string_or_none(payload.get("id")),
         company=company_name or company,
         title=title,
-        description=_description(payload),
+        description=description,
         canonical_url=url,
         location=location,
         employment_type=_employment_type(payload.get("typeOfEmployment")),
@@ -235,11 +246,49 @@ def _description(payload: dict[str, Any]) -> str:
     return "\n\n".join(parts)
 
 
-def _location_from_payload(value: Any) -> JobLocation:
+def _custom_fields(value: Any) -> list[tuple[str, object]]:
+    fields: list[tuple[str, object]] = []
+    if not isinstance(value, list):
+        return fields
+    for entry in value:
+        if not isinstance(entry, dict):
+            continue
+        label = _clean_text(entry.get("fieldLabel"))
+        if not label:
+            continue
+        raw_value = entry.get("valueLabel")
+        if not isinstance(raw_value, str) or not raw_value.strip():
+            raw_value = entry.get("valueId")
+        fields.append((label, raw_value))
+    return fields
+
+
+def _custom_country(fields: list[tuple[str, object]]) -> str | None:
+    for label, value in fields:
+        lowered = label.lower()
+        if "country" not in lowered and "region" not in lowered:
+            continue
+        if not isinstance(value, str) or not value.strip():
+            continue
+        if canonical_country(value) is not None:
+            return value.strip()
+    return None
+
+
+def _location_from_payload(
+    value: Any,
+    *,
+    custom_fields: list[tuple[str, object]] | None = None,
+    description: str = "",
+) -> JobLocation:
+    fields = custom_fields or []
     if not isinstance(value, dict):
-        return JobLocation()
+        value = {}
     city = _clean_text(value.get("city")) or None
+    full_location = _clean_text(value.get("fullLocation")) or None
     country = _clean_text(value.get("country")) or None
+    if country is None:
+        country = _custom_country(fields)
     if value.get("remote") is True:
         work_mode = WorkMode.REMOTE
     elif value.get("hybrid") is True:
@@ -248,7 +297,16 @@ def _location_from_payload(value: Any) -> JobLocation:
         work_mode = WorkMode.ONSITE
     else:
         work_mode = WorkMode.UNKNOWN
-    return JobLocation(city=city, country=country, work_mode=work_mode)
+    work_authorization, sponsorship = restriction_flags_from_fields(fields)
+    return build_job_location(
+        city=city,
+        country=country,
+        work_mode=work_mode,
+        location_texts=[full_location],
+        work_authorization_required=work_authorization,
+        sponsorship_available=sponsorship,
+        description=description,
+    )
 
 
 def _employment_type(value: Any) -> EmploymentType:

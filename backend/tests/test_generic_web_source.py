@@ -99,6 +99,90 @@ def test_parse_job_detail_prefers_jsonld() -> None:
     assert listing.published_at.date().isoformat() == "2026-12-10"
 
 
+def test_parse_job_detail_preserves_jsonld_remote_restrictions() -> None:
+    page = (
+        '<script type="application/ld+json">'
+        + json.dumps(
+            {
+                "@context": "https://schema.org",
+                "@type": "JobPosting",
+                "title": "ML Engineer",
+                "description": (
+                    "<p>Must be located in Canada. "
+                    "Visa sponsorship is not available.</p>"
+                ),
+                "jobLocationType": "TELECOMMUTE",
+                "jobLocation": {
+                    "@type": "Place",
+                    "address": {
+                        "@type": "PostalAddress",
+                        "addressLocality": "New York",
+                        "addressCountry": "US",
+                    },
+                },
+                "applicantLocationRequirements": [
+                    {"@type": "Country", "name": "Canada"},
+                    {"@type": "AdministrativeArea", "name": "Ontario"},
+                ],
+            }
+        )
+        + "</script>"
+    )
+
+    listing = parse_job_detail(
+        page, "https://example.com/jobs/remote", company="Acme", source="generic:x"
+    )
+
+    assert listing is not None
+    assert listing.location.work_mode == WorkMode.REMOTE
+    assert listing.location.country == "US"
+    assert listing.location.city == "New York"
+    assert listing.location.eligible_countries == ["Canada", "Ontario"]
+    assert listing.location.sponsorship_available is False
+
+
+def test_parse_job_detail_preserves_multiple_jsonld_locations() -> None:
+    page = (
+        '<script type="application/ld+json">'
+        + json.dumps(
+            {
+                "@context": "https://schema.org",
+                "@type": "JobPosting",
+                "title": "ML Engineer",
+                "description": "<p>Build models.</p>",
+                "jobLocationType": "TELECOMMUTE",
+                "jobLocation": [
+                    {
+                        "@type": "Place",
+                        "address": {
+                            "addressLocality": "Berlin",
+                            "addressCountry": "Germany",
+                        },
+                    },
+                    {
+                        "@type": "Place",
+                        "address": {
+                            "addressLocality": "Paris",
+                            "addressCountry": "France",
+                        },
+                    },
+                ],
+            }
+        )
+        + "</script>"
+    )
+
+    listing = parse_job_detail(
+        page, "https://example.com/jobs/eu", company="Acme", source="generic:x"
+    )
+
+    assert listing is not None
+    assert listing.location.work_mode == WorkMode.REMOTE
+    assert listing.location.country == "Germany"
+    assert listing.location.city == "Berlin"
+    assert listing.location.eligible_countries == ["Germany", "France"]
+
+
 def test_parse_job_detail_html_fallback() -> None:
     listing = parse_job_detail(
         HTML_PAGE, "https://example.com/jobs/2", company="Acme", source="generic:x"

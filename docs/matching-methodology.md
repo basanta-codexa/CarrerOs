@@ -126,14 +126,32 @@ no issues is `eligible`.
 - **Remote country restriction** (`country_not_eligible` blocking,
   `eligible_countries_unknown` review): a remote listing that names eligible
   countries must include the candidate's stated location; an unset location
-  asks for review.
+  asks for review. Job source adapters keep the raw country and restriction
+  values they receive (for example Lever's `country` and `workplaceType`,
+  Ashby's address and secondary locations, SmartRecruiters' location country,
+  and schema.org `applicantLocationRequirements`). When a remote listing has no
+  explicit eligible-country list but does have a structured country, that
+  country is used as the restriction. Country matching understands ISO codes
+  and common aliases (for example `IN` and `India`, `GB` and `UK`). Region
+  labels such as `EMEA` or `APAC`, and unrecognized restriction tokens, produce
+  `location_restriction_unknown` for review rather than a hard block.
 - **Onsite/hybrid relocation** (`relocation_unknown`, review): when the
   listing has a country/city that does not appear in the candidate's stated
   location, the candidate is asked to confirm relocation or a remote
-  exception. It is not a hard block because relocation may be acceptable.
+  exception. When a posting lists several locations or countries, matching any
+  of them counts as a fit. It is not a hard block because relocation may be
+  acceptable.
 - **Work authorization flag** (`work_authorization_unknown`, review): a
   listing that mentions work authorization requirements asks the candidate to
   confirm eligibility; the app cannot verify legal status.
+- **No sponsorship** (`sponsorship_unavailable`, review): when a listing
+  explicitly says visa sponsorship is unavailable, the candidate is asked to
+  confirm they can work without sponsorship. Generic mentions of mentorship or
+  sponsorship programs and travel visas are ignored.
+- **Time zone or region restriction** (`timezone_restriction`, review): a
+  location string or description that restricts applicants to a time zone or
+  broad region is kept as metadata and sent to review instead of being treated
+  as unrestricted or as a hard country block.
 
 Eligibility is not a legal determination. It is a set of conservative flags
 for human review.
@@ -204,8 +222,9 @@ score is 0.
 - **`location_fit` (10).** 0 when the remote listing excludes the candidate's
   country; 40 when relocation is unknown for onsite/hybrid work; 50 when a
   remote country restriction is present but the candidate's location is not
-  set; omitted when the listing has no location signal at all; 85 in the
-  ordinary case. The ordinary case is 85 rather than 100 because work mode
+  set, or when a region/time-zone restriction needs review; omitted when the
+  listing has no location signal at all; 85 in the ordinary case. The ordinary
+  case is 85 rather than 100 because work mode
   and office expectations are often incomplete, so a perfect location score
   would overstate certainty. Location is a context signal, not evidence that
   the candidate fits the work; see the confirmed-evidence gate below.

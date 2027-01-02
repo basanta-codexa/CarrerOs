@@ -6,10 +6,10 @@ import httpx
 from app.domain.jobs import (
     EmploymentType,
     JobListing,
-    JobLocation,
     SearchQuery,
     WorkMode,
 )
+from app.domain.location_metadata import parse_location_text, work_mode_from_value
 from app.integrations.job_sources.base import (
     JobSource,
     JobSourceFetchError,
@@ -17,6 +17,7 @@ from app.integrations.job_sources.base import (
     SourceInfo,
 )
 from app.integrations.job_sources.filtering import filter_listings
+from app.integrations.job_sources.location_parsing import build_job_location
 
 _API_BASE = "https://api.lever.co/v0/postings"
 
@@ -114,7 +115,21 @@ def parse_lever_postings(
         categories = raw.get("categories")
         categories = categories if isinstance(categories, dict) else {}
         location_name = _clean_text(categories.get("location"))
-        remote = "remote" in f"{title} {location_name}".lower()
+        all_locations = _string_list(categories.get("allLocations"))
+        explicit_mode = work_mode_from_value(raw.get("workplaceType"))
+        parsed_location = parse_location_text(location_name)
+        work_mode = explicit_mode
+        if work_mode is None and parsed_location.work_mode is None:
+            if "remote" in f"{title} {location_name}".lower():
+                work_mode = WorkMode.REMOTE
+        description = _description(raw)
+        job_location = build_job_location(
+            city=location_name or None,
+            country=_clean_text(raw.get("country")) or None,
+            work_mode=work_mode,
+            location_texts=[location_name, *all_locations],
+            description=description,
+        )
 
         listings.append(
             JobListing(
@@ -122,12 +137,9 @@ def parse_lever_postings(
                 external_id=raw.get("id"),
                 company=company_name or site,
                 title=title,
-                description=_description(raw),
+                description=description,
                 canonical_url=hosted_url,
-                location=JobLocation(
-                    city=location_name or None,
-                    work_mode=WorkMode.REMOTE if remote else WorkMode.UNKNOWN,
-                ),
+                location=job_location,
                 employment_type=_employment_type(categories.get("commitment")),
                 published_at=_parse_epoch_millis(raw.get("createdAt")),
             )
@@ -162,3 +174,9 @@ def _parse_epoch_millis(value: Any) -> datetime | None:
 
 def _clean_text(value: Any) -> str:
     return value.strip() if isinstance(value, str) else ""
+
+
+def _string_list(value: Any) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    return [item.strip() for item in value if isinstance(item, str) and item.strip()]

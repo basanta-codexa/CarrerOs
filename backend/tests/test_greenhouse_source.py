@@ -49,6 +49,34 @@ def test_parse_greenhouse_payload() -> None:
     assert listings[1].published_at is None
 
 
+def test_parse_preserves_greenhouse_metadata_and_restrictions() -> None:
+    payload = {
+        "jobs": [
+            {
+                "id": 201,
+                "title": "ML Engineer",
+                "absolute_url": "https://boards.greenhouse.io/acme/jobs/201",
+                "location": {"name": "Remote - Germany"},
+                "metadata": [
+                    {"name": "Location Type", "value": "Hybrid"},
+                    {"name": "Job Posting Location", "value": "Remote - Austria"},
+                    {"name": "Visa Sponsorship", "value": "No"},
+                    {"name": "Work Authorization Required", "value": "Yes"},
+                ],
+                "content": "<p>Must be located in Canada.</p>",
+            }
+        ]
+    }
+
+    [listing] = parse_greenhouse_jobs(payload, "acme")
+
+    assert listing.location.work_mode == WorkMode.HYBRID
+    assert listing.location.country == "Germany"
+    assert {"Germany", "Austria", "Canada"} <= set(listing.location.eligible_countries)
+    assert listing.location.work_authorization_required is True
+    assert listing.location.sponsorship_available is False
+
+
 def test_parse_rejects_payload_without_jobs_list() -> None:
     with pytest.raises(JobSourceParseError):
         parse_greenhouse_jobs({"jobs": "nope"}, "acme")

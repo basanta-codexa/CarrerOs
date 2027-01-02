@@ -50,6 +50,52 @@ def test_parse_posting_detail() -> None:
     assert listing.published_at is not None
 
 
+def test_parse_preserves_remote_country_and_custom_field_restrictions() -> None:
+    remote = {
+        **DETAIL,
+        "location": {
+            "city": "Bengaluru",
+            "country": "in",
+            "remote": True,
+            "hybrid": False,
+            "fullLocation": "Bengaluru, Karnataka, India",
+        },
+        "customField": [
+            {"fieldLabel": "Country/Region", "valueLabel": "India"},
+            {"fieldLabel": "Visa Sponsorship", "valueLabel": "No"},
+        ],
+        "jobAd": {
+            "sections": {
+                "jobDescription": {"text": "<p>Build ML services.</p>"},
+                "qualifications": {
+                    "text": "<p>Must be located in India. No visa sponsorship.</p>"
+                },
+            }
+        },
+    }
+
+    listing = parse_smartrecruiters_posting(remote, "endava")
+
+    assert listing is not None
+    assert listing.location.work_mode == WorkMode.REMOTE
+    assert listing.location.country == "in"
+    assert listing.location.eligible_countries == ["in", "India"]
+    assert listing.location.sponsorship_available is False
+
+    fallback_country = {
+        **DETAIL,
+        "location": {"city": "Warsaw", "remote": True},
+        "customField": [
+            {"fieldLabel": "Country/Region", "valueLabel": "Poland"},
+        ],
+        "jobAd": {"sections": {"jobDescription": {"text": "<p>Build ML.</p>"}}},
+    }
+    listing = parse_smartrecruiters_posting(fallback_country, "endava")
+    assert listing is not None
+    assert listing.location.country == "Poland"
+    assert listing.location.eligible_countries == ["Poland"]
+
+
 def test_parse_rejects_non_object_and_missing_url() -> None:
     with pytest.raises(JobSourceParseError):
         parse_smartrecruiters_posting([], "endava")

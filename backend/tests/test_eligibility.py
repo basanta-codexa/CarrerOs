@@ -93,6 +93,48 @@ def test_remote_country_restriction() -> None:
     assert unknown.status == EligibilityStatus.NEEDS_REVIEW
 
 
+def test_remote_country_matching_is_alias_aware() -> None:
+    location = JobLocation(work_mode=WorkMode.REMOTE, eligible_countries=["IN"])
+
+    eligible = evaluate_eligibility(
+        _profile(location="Bengaluru, India"), _job(location=location)
+    )
+    assert eligible.status == EligibilityStatus.ELIGIBLE
+    assert eligible.issues == []
+
+    blocked = evaluate_eligibility(
+        _profile(location="Berlin, Germany"), _job(location=location)
+    )
+    assert blocked.status == EligibilityStatus.INELIGIBLE
+    assert blocked.issues[0].code == "country_not_eligible"
+
+
+def test_remote_country_falls_back_to_structured_country() -> None:
+    location = JobLocation(work_mode=WorkMode.REMOTE, country="DE")
+
+    blocked = evaluate_eligibility(_profile(), _job(location=location))
+    assert blocked.status == EligibilityStatus.INELIGIBLE
+    assert blocked.issues[0].code == "country_not_eligible"
+
+    eligible = evaluate_eligibility(
+        _profile(location="Berlin, DE"), _job(location=location)
+    )
+    assert eligible.status == EligibilityStatus.ELIGIBLE
+
+
+def test_region_restriction_needs_review_instead_of_blocking() -> None:
+    location = JobLocation(work_mode=WorkMode.REMOTE, eligible_countries=["EMEA"])
+
+    result = evaluate_eligibility(_profile(), _job(location=location))
+
+    assert result.status == EligibilityStatus.NEEDS_REVIEW
+    assert result.issues[0].code == "location_restriction_unknown"
+    assert result.issues[0].blocking is False
+
+    matching = evaluate_eligibility(_profile(location="EMEA"), _job(location=location))
+    assert matching.status == EligibilityStatus.ELIGIBLE
+
+
 def test_onsite_other_country_needs_relocation_review() -> None:
     location = JobLocation(work_mode=WorkMode.ONSITE, country="Germany", city="Berlin")
 
@@ -102,6 +144,29 @@ def test_onsite_other_country_needs_relocation_review() -> None:
     assert result.issues[0].code == "relocation_unknown"
 
 
+def test_onsite_country_aliases_and_multiple_locations_match() -> None:
+    location = JobLocation(work_mode=WorkMode.ONSITE, country="IN", city="Bengaluru")
+    result = evaluate_eligibility(_profile(), _job(location=location))
+    assert result.status == EligibilityStatus.ELIGIBLE
+    assert result.issues == []
+
+    multi = JobLocation(
+        work_mode=WorkMode.HYBRID,
+        country="Germany",
+        city="Berlin",
+        eligible_countries=["Canada"],
+    )
+    canada = evaluate_eligibility(
+        _profile(location="Toronto, Canada"), _job(location=multi)
+    )
+    assert canada.status == EligibilityStatus.ELIGIBLE
+    assert canada.issues == []
+
+    elsewhere = evaluate_eligibility(_profile(), _job(location=multi))
+    assert elsewhere.status == EligibilityStatus.NEEDS_REVIEW
+    assert elsewhere.issues[0].code == "relocation_unknown"
+
+
 def test_work_authorization_requirement_flagged() -> None:
     location = JobLocation(work_authorization_required=True)
 
@@ -109,6 +174,22 @@ def test_work_authorization_requirement_flagged() -> None:
 
     assert result.status == EligibilityStatus.NEEDS_REVIEW
     assert result.issues[0].code == "work_authorization_unknown"
+
+
+def test_sponsorship_and_timezone_restrictions_need_review() -> None:
+    location = JobLocation(
+        work_mode=WorkMode.REMOTE,
+        sponsorship_available=False,
+        timezone_restrictions=["EST"],
+    )
+
+    result = evaluate_eligibility(_profile(), _job(location=location))
+
+    assert result.status == EligibilityStatus.NEEDS_REVIEW
+    assert [issue.code for issue in result.issues] == [
+        "sponsorship_unavailable",
+        "timezone_restriction",
+    ]
 
 
 def test_candidate_level_detection() -> None:

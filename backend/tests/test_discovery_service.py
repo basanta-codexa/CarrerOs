@@ -8,7 +8,7 @@ from app.database.session import (
     init_db,
     session_scope,
 )
-from app.domain.jobs import JobListing, JobLocation, SearchQuery
+from app.domain.jobs import JobListing, JobLocation, SearchQuery, WorkMode
 from app.integrations.job_sources.base import (
     JobSource,
     JobSourceFetchError,
@@ -81,6 +81,33 @@ def test_second_run_counts_existing_and_updates_last_seen(factory) -> None:
     assert stats.existing == 1
     assert record.last_seen_at >= first_seen
     assert record.status == "active"
+
+
+def test_second_run_refreshes_location_restriction_metadata(factory) -> None:
+    query = SearchQuery(titles=[""])
+    first = FixtureJobSource([_job("ML Engineer", "1")])
+    refreshed = _job("ML Engineer", "1").model_copy(
+        update={
+            "location": JobLocation(
+                country="DE",
+                work_mode=WorkMode.REMOTE,
+                eligible_countries=["DE"],
+                sponsorship_available=False,
+            )
+        }
+    )
+
+    with session_scope(factory) as session:
+        service = DiscoveryService(session)
+        service.discover([first], query)
+        report = service.discover([FixtureJobSource([refreshed])], query)
+        record = JobRepository(session).list()[0]
+
+    assert report.per_source[0].existing == 1
+    assert record.country == "DE"
+    assert record.work_mode == "remote"
+    assert list(record.eligible_countries or []) == ["DE"]
+    assert record.sponsorship_available is False
 
 
 def test_failing_source_does_not_stop_others_and_is_recorded(factory) -> None:

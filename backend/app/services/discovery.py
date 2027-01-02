@@ -9,6 +9,7 @@ from app.database.repositories.job_sources import JobSourceRepository
 from app.database.repositories.jobs import (
     ExistingJobsIndex,
     JobRepository,
+    apply_location_metadata,
     job_fingerprint_for,
 )
 from app.domain.job_dedupe import dedupe_listings
@@ -166,4 +167,5 @@ class DiscoveryService:
             return "new"
         existing.last_seen_at = now
         existing.status = JobStatus.ACTIVE.value
+        apply_location_metadata(existing, listing.location)
         return "existing"
