@@ -90,6 +90,13 @@ labelled, columns are predicted):
 All six labelled `ineligible` cases were caught (`ineligible_missed: 0`). Every
 ineligible case now has an overall score at or below the 40.0 cap.
 
+The dataset's listings all contain at least one recognized requirement, so its
+scores are unchanged by the confirmed-evidence gate that caps listings with no
+confirmed requirement match at 40.0. That gate fixes a sparse-listing bug where
+a listing with no recognized requirements scored 85.0 and read as a strong
+match from `location_fit` alone; it is covered by unit tests in
+`backend/tests/test_matching.py`.
+
 The one remaining false positive is `b-n7`, Staff Data Engineer for the
 mid-level Berlin profile. It matches all four listed required skills and is
 eligible under the hard rules (the seniority block only applies to entry-level

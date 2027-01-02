@@ -140,6 +140,59 @@ def test_match_job_endpoint(tmp_path) -> None:
     assert "explanation" in body
 
 
+def test_match_job_endpoint_does_not_call_location_only_listing_strong(
+    tmp_path,
+) -> None:
+    from app.database.repositories.candidate_profiles import (
+        CandidateProfileRepository,
+    )
+    from app.domain.candidate import (
+        CandidateProfile,
+        Skill,
+        VerificationStatus,
+    )
+    from app.domain.jobs import JobLocation, WorkMode
+
+    app = _make_app(tmp_path)
+    listing = JobListing(
+        source="fixture",
+        external_id="sparse-1",
+        company="Example Co",
+        title="Operations Coordinator",
+        description="Join our team and help customers.",
+        canonical_url="https://example.com/jobs/sparse-1",
+        location=JobLocation(country="India", work_mode=WorkMode.ONSITE),
+    )
+    with session_scope(app.state.session_factory) as session:
+        JobSourceRepository(session).add(name="fixture", source_type="fixture")
+        DiscoveryService(session).discover(
+            [FixtureJobSource([listing])],
+            SearchQuery(titles=[""]),
+        )
+        CandidateProfileRepository(session).save(
+            CandidateProfile(
+                full_name="Basanta",
+                location="Bengaluru, India",
+                experience_level="fresher",
+                skills=[
+                    Skill(
+                        canonical_name="Python",
+                        verification_status=VerificationStatus.CANDIDATE_CONFIRMED,
+                    )
+                ],
+            )
+        )
+    client = TestClient(app)
+
+    response = client.post("/api/v1/jobs/1/match")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["component_scores"] == {"location_fit": 85.0}
+    assert body["overall_score"] <= 40.0
+    assert body["explanation"].startswith("Recommendation: Weak match")
+
+
 def test_match_job_endpoint_404s(tmp_path) -> None:
     client = _seeded_client(tmp_path)
 

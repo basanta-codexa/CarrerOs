@@ -204,7 +204,20 @@ score is 0.
   set; omitted when the listing has no location signal at all; 85 in the
   ordinary case. The ordinary case is 85 rather than 100 because work mode
   and office expectations are often incomplete, so a perfect location score
-  would overstate certainty.
+  would overstate certainty. Location is a context signal, not evidence that
+  the candidate fits the work; see the confirmed-evidence gate below.
+
+### Confirmed-evidence gate
+
+A listing can only be a **Strong match** when at least one extracted
+requirement has confirmed, corrected, or source-verified evidence
+(`strong_matches` is non-empty). When no requirement has strong evidence, the
+overall score is capped at **40.0** (Weak match), and the explanation says why.
+This prevents a sparse listing with no recognized requirements from becoming a
+strong match on `location_fit` alone (which would otherwise renormalize to 85),
+and also stops unreviewed-only evidence plus context signals from crossing the
+strong threshold. Component scores remain visible so the location or seniority
+fit is still inspectable.
 
 ### Ineligible score cap
 
@@ -345,6 +358,10 @@ Changes made in `matching-v2`, and why:
 5. **Documented every rule and rationale here**, and added edge-case tests in
    `backend/tests/test_skill_taxonomy.py`, `test_requirement_extraction.py`,
    `test_matching.py`, and `test_matching_evaluation.py`.
+6. **Capped results with no confirmed requirement match at 40.0** so a
+   location-only or otherwise unsupported listing cannot read as a strong
+   match. The labelled evaluation set has recognized requirements in every
+   case, so its ranking metrics are unchanged by this gate.
 
 After these changes, on the same labels: entry P@5 1.00 / P@10 1.00 / 0 false
 positives; mid P@5 1.00 / P@10 1.00 / 1 false positive (`b-n7`); macro P@5

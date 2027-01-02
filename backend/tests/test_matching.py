@@ -192,6 +192,37 @@ def test_duplicate_skill_across_segments_counted_once() -> None:
     assert result.missing_requirements == ["python", "docker"]
 
 
+def test_location_only_listing_is_not_a_strong_match() -> None:
+    result = match_job(
+        _strong_profile(),
+        _job(
+            title="Operations Coordinator",
+            description="Join our team and help customers.",
+        ),
+    )
+
+    assert result.component_scores == {"location_fit": 85.0}
+    assert result.strong_matches == []
+    assert result.overall_score <= 40.0
+    assert result.explanation.startswith("Recommendation: Weak match")
+    assert "no requirement matched confirmed evidence" in result.explanation
+
+
+def test_sparse_listing_without_recognized_requirements_is_capped() -> None:
+    result = match_job(
+        _strong_profile(),
+        _job(
+            title="Junior Operations Associate",
+            description="Join our team and help customers.",
+        ),
+    )
+
+    assert "seniority_fit" in result.component_scores
+    assert result.strong_matches == []
+    assert result.overall_score <= 40.0
+    assert "Recommendation: Strong match" not in result.explanation
+
+
 def test_component_scores_are_weighted_and_present() -> None:
     result = match_job(_strong_profile(), _job())
 

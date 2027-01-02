@@ -40,6 +40,9 @@ _WEIGHTS = {
 # Hard eligibility failures keep their raw component detail but cannot score
 # as strong matches. 40 sits below the 45 "Review" band.
 _INELIGIBLE_SCORE_CAP = 40.0
+# Without at least one confirmed requirement match, context signals such as
+# location or seniority fit cannot make a listing a strong match.
+_UNSUPPORTED_SCORE_CAP = 40.0
 
 _STATUS_WEIGHTS = {
     VerificationStatus.CANDIDATE_CONFIRMED: 1.0,
@@ -134,9 +137,15 @@ def match_job(
     if location_fit is not None:
         components["location_fit"] = location_fit
 
-    overall = _weighted_average(components)
+    raw_overall = _weighted_average(components)
+    overall = raw_overall
+    unsupported_cap = False
     if eligibility.is_blocked:
         overall = min(overall, _INELIGIBLE_SCORE_CAP)
+    elif not strong:
+        capped = min(overall, _UNSUPPORTED_SCORE_CAP)
+        unsupported_cap = capped < overall
+        overall = capped
 
     return MatchResult(
         canonical_url=str(listing.canonical_url),
@@ -155,6 +164,7 @@ def match_job(
             missing=missing,
             uncertain=uncertain,
             uncertainties=extracted.uncertainties,
+            unsupported_cap=unsupported_cap,
         ),
     )
 
@@ -280,6 +290,7 @@ def _build_explanation(
     missing: list[str],
     uncertain: list[str],
     uncertainties: list[str],
+    unsupported_cap: bool = False,
 ) -> str:
     lines: list[str] = []
     if eligibility.status.value == "ineligible":
@@ -295,6 +306,12 @@ def _build_explanation(
         lines.append(
             f"Score note: capped at {_INELIGIBLE_SCORE_CAP:.1f} because hard "
             "eligibility requirements failed."
+        )
+    elif unsupported_cap:
+        lines.append(
+            f"Score note: capped at {_UNSUPPORTED_SCORE_CAP:.1f} because no "
+            "requirement matched confirmed evidence; location or seniority fit "
+            "alone cannot make a strong match."
         )
 
     if strong:
