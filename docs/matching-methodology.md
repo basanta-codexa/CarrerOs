@@ -115,11 +115,14 @@ no issues is `eligible`.
   prompts the candidate to confirm their level instead of silently blocking.
 - **Stated years above dated experience** (`experience_requirement`): only
   checked when the requirement is at least 3 years and no blocking seniority
-  issue already fired. With dated experience, the role is blocked when the
-  requirement exceeds dated years plus a two-year tolerance; without dated
-  experience, entry-level profiles are blocked and unknown profiles are sent
-  to review. The two-year tolerance absorbs overlapping or rounded date
-  ranges, and the 3-year floor avoids blocking junior roles on a small gap.
+  issue already fired. Total experience is the union of dated roles through
+  today: ongoing roles (no end date) count up to the current date, overlapping
+  ranges are merged and counted once, and entries without a start date are
+  ignored. With dated experience, the role is blocked when the requirement
+  exceeds that total plus a two-year tolerance; without dated experience,
+  entry-level profiles are blocked and unknown profiles are sent to review.
+  The two-year tolerance absorbs rounded or year-only dates, and the 3-year
+  floor avoids blocking junior roles on a small gap.
 - **Remote country restriction** (`country_not_eligible` blocking,
   `eligible_countries_unknown` review): a remote listing that names eligible
   countries must include the candidate's stated location; an unset location

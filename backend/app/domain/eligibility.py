@@ -4,6 +4,7 @@ Outcomes: eligible / ineligible / needs_review. A hard ineligibility is
 never hidden by a high skill score later.
 """
 
+from datetime import date
 from enum import StrEnum
 
 from pydantic import BaseModel, Field
@@ -52,22 +53,40 @@ def candidate_level(profile: CandidateProfile) -> Seniority:
     return Seniority.UNKNOWN
 
 
-def candidate_years_experience(profile: CandidateProfile) -> float | None:
+def candidate_years_experience(
+    profile: CandidateProfile, *, as_of: date | None = None
+) -> float | None:
     """Total years across dated experience entries, or None if undated.
 
-    Only entries with both dates count; overlapping ranges are summed as
-    stated (a heuristic the +2 year tolerance in the years check absorbs).
+    Ongoing roles (no end_date) count through ``as_of`` (today by default).
+    Overlapping ranges are merged so concurrent roles are counted once; entries
+    without a start date are ignored because their duration is unknown.
     """
-    total_days = 0
-    dated = 0
+    today = as_of or date.today()
+    intervals: list[tuple[date, date]] = []
     for experience in profile.experiences:
         start = experience.start_date
-        end = experience.end_date
-        if start is not None and end is not None and end >= start:
-            total_days += (end - start).days
-            dated += 1
-    if not dated:
+        if start is None:
+            continue
+        end = experience.end_date or today
+        if end > today:
+            end = today
+        if end < start:
+            continue
+        intervals.append((start, end))
+    if not intervals:
         return None
+
+    intervals.sort(key=lambda interval: interval[0])
+    merged_start, merged_end = intervals[0]
+    total_days = 0
+    for start, end in intervals[1:]:
+        if start <= merged_end:
+            merged_end = max(merged_end, end)
+        else:
+            total_days += (merged_end - merged_start).days
+            merged_start, merged_end = start, end
+    total_days += (merged_end - merged_start).days
     return total_days / 365.25
 
 

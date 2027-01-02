@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 from app.domain.candidate import CandidateProfile, Experience
 from app.domain.eligibility import (
@@ -215,3 +215,83 @@ def test_candidate_years_none_without_dated_experience() -> None:
     )
 
     assert candidate_years_experience(profile) is None
+
+
+def test_ongoing_experience_counts_through_today() -> None:
+    profile = _profile(
+        experiences=[
+            Experience(
+                organization="Example Co",
+                role="Engineer",
+                start_date=date(2021, 1, 1),
+            )
+        ]
+    )
+
+    years = candidate_years_experience(profile, as_of=date(2026, 1, 1))
+
+    assert years is not None
+    assert 4.99 < years < 5.01
+
+
+def test_overlapping_experiences_are_counted_once() -> None:
+    profile = _profile(
+        experiences=[
+            _experience(date(2020, 1, 1), date(2022, 1, 1)),
+            _experience(date(2021, 1, 1), date(2023, 1, 1)),
+        ]
+    )
+
+    years = candidate_years_experience(profile)
+
+    assert years is not None
+    assert 2.99 < years < 3.01
+
+
+def test_overlapping_experiences_do_not_hide_years_gap() -> None:
+    profile = _profile(
+        experiences=[
+            _experience(date(2020, 1, 1), date(2025, 1, 1)),
+            _experience(date(2020, 6, 1), date(2025, 1, 1)),
+        ]
+    )
+
+    result = evaluate_eligibility(
+        profile, _job(), ExtractedRequirements(required_years_experience=8)
+    )
+
+    assert result.status == EligibilityStatus.INELIGIBLE
+    assert result.issues[0].code == "experience_requirement"
+
+
+def test_short_ongoing_experience_blocks_high_years_requirement() -> None:
+    profile = _profile(
+        experiences=[
+            Experience(
+                organization="Example Co",
+                role="Engineer",
+                start_date=date.today() - timedelta(days=365),
+            )
+        ]
+    )
+
+    result = evaluate_eligibility(
+        profile, _job(), ExtractedRequirements(required_years_experience=5)
+    )
+
+    assert result.status == EligibilityStatus.INELIGIBLE
+    assert result.issues[0].code == "experience_requirement"
+
+
+def test_ongoing_under_one_year_is_entry_level() -> None:
+    profile = _profile(
+        experiences=[
+            Experience(
+                organization="Example Co",
+                role="Engineer",
+                start_date=date.today() - timedelta(days=90),
+            )
+        ]
+    )
+
+    assert candidate_level(profile) == Seniority.ENTRY_LEVEL
