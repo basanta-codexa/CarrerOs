@@ -44,6 +44,12 @@ For production, build the frontend once (`npm run build` in `frontend/`) and
 start only the backend — it serves the UI at `/` and the API at `/api/v1` from
 the same process.
 
+If you set `CAREEROS_API_TOKEN` to allow remote clients, the UI needs the same
+token as `VITE_API_TOKEN` when you run `npm run build`; the root `.env` works
+for this too. Vite bakes `VITE_*` values into the JS bundle, so anyone who can
+fetch the UI can read the token. Put the app behind TLS and a reverse proxy or
+VPN if it is reachable beyond a trusted network.
+
 ## The flow
 
 1. **Profile.** Upload a PDF or DOCX resume. The parser extracts skills,
@@ -97,8 +103,10 @@ that matter:
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_SSLMODE` | unset | Postgres; used when host, name, and user are all set |
 | `STORAGE_PATH` | `./storage/files` | Uploaded resumes |
 | `FRONTEND_DIST_PATH` | `frontend/dist` | Built UI the backend serves; point elsewhere if you build separately |
-| `CAREEROS_API_TOKEN` | unset | Shared bearer token for `/api/v1`. Unset means only localhost clients are allowed |
-| `RATE_LIMIT_PER_MINUTE` | `240` | Per-client request cap on `/api/v1`; `0` disables it |
+| `CAREEROS_API_TOKEN` | unset | Shared token for `/api/*` (`Authorization: Bearer …` or `X-API-Key`). Unset means only localhost clients are allowed |
+| `VITE_API_TOKEN` | unset | Frontend copy of the token, read from the root `.env` or environment at build/dev time; embedded in the bundle |
+| `VITE_API_BASE_URL` | unset | API origin for a separately hosted UI; defaults to the same origin |
+| `RATE_LIMIT_PER_MINUTE` | `240` | Per-client request cap on `/api/*`; `0` disables it |
 | `SEARCH_RUN_MAX_ATTEMPTS` | `3` | Attempts before an unexpected smart-search failure is final |
 | `SEARCH_RUN_RETRY_DELAY_SECONDS` | `2` | Delay before retrying a failed smart-search run |
 | `GROQ_API_KEY` | unset | Enables AI-planned search titles |

@@ -11,6 +11,8 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+  vi.resetModules()
 })
 
 describe('api client', () => {
@@ -118,6 +120,28 @@ describe('api client', () => {
     expect(init.body).toBeInstanceOf(FormData)
     const headers = init.headers as Record<string, string> | undefined
     expect(headers?.['Content-Type']).toBeUndefined()
+  })
+
+  it('sends the configured API token as a bearer header', async () => {
+    vi.resetModules()
+    vi.stubEnv('VITE_API_TOKEN', 'test-token')
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({
+        items: [],
+        total: 0,
+        page: 1,
+        page_size: 50,
+        pages: 0,
+        all_jobs_total: 0,
+      }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const { api: clientWithToken } = await import('./client')
+
+    await clientWithToken.listJobs()
+
+    const headers = fetchMock.mock.calls[0][1].headers as Record<string, string>
+    expect(headers.Authorization).toBe('Bearer test-token')
   })
 
   it('starts a smart search run and reads its status', async () => {

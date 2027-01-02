@@ -11,6 +11,8 @@ const apiProxy = {
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
+  // Keep one .env at the repo root for both backend and VITE_* frontend settings.
+  envDir: '..',
   server: { port: 5173, proxy: apiProxy },
   preview: { port: 5173, proxy: apiProxy },
   test: {
