@@ -18,6 +18,8 @@ def _clear_env(monkeypatch) -> None:
         "DB_USER",
         "DB_PASSWORD",
         "DB_SSLMODE",
+        "CAREEROS_API_TOKEN",
+        "API_TOKEN",
     ):
         monkeypatch.delenv(name, raising=False)
 
@@ -111,6 +113,28 @@ def test_values_load_from_env_file(tmp_path, monkeypatch) -> None:
 
     assert settings.app_name == "FromFile"
     assert settings.environment == "test"
+
+
+def test_careeros_api_token_loads_from_environment(monkeypatch) -> None:
+    _clear_env(monkeypatch)
+    monkeypatch.setenv("CAREEROS_API_TOKEN", "env-secret")
+
+    settings = Settings(_env_file=None)
+
+    assert settings.api_token is not None
+    assert settings.api_token.get_secret_value() == "env-secret"
+    assert "env-secret" not in repr(settings)
+
+
+def test_careeros_api_token_loads_from_env_file(tmp_path, monkeypatch) -> None:
+    _clear_env(monkeypatch)
+    env_file = tmp_path / ".env"
+    env_file.write_text("CAREEROS_API_TOKEN=file-secret\n", encoding="utf-8")
+
+    settings = Settings(_env_file=env_file)
+
+    assert settings.api_token is not None
+    assert settings.api_token.get_secret_value() == "file-secret"
 
 
 def test_dotenv_is_ignored_but_example_template_is_trackable() -> None:

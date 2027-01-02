@@ -66,6 +66,23 @@ def test_configured_token_requires_matching_bearer(tmp_path) -> None:
     assert health.status_code == 200
 
 
+def test_environment_token_configures_remote_access(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("CAREEROS_API_TOKEN", "env-secret")
+    client = TestClient(
+        _app(tmp_path),
+        client=("203.0.113.5", 50000),
+    )
+
+    missing = client.get("/api/v1/profile")
+    correct = client.get(
+        "/api/v1/profile",
+        headers={"Authorization": "Bearer env-secret"},
+    )
+
+    assert missing.status_code == 401
+    assert correct.status_code == 404
+
+
 def test_rate_limit_returns_429(tmp_path) -> None:
     client = TestClient(_app(tmp_path, rate_limit_per_minute=2))
 

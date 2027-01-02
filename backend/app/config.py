@@ -29,7 +29,11 @@ class Settings(BaseSettings):
 
     # Shared token for remote API access. When unset the API only answers
     # loopback clients; see app.api.security.
-    api_token: SecretStr | None = Field(default=None, repr=False)
+    api_token: SecretStr | None = Field(
+        default=None,
+        repr=False,
+        validation_alias="CAREEROS_API_TOKEN",
+    )
     rate_limit_per_minute: int = Field(default=240, ge=0, le=100000)
 
     # Durable smart-search runner: retry unexpected failures with a delay.
@@ -42,7 +46,11 @@ class Settings(BaseSettings):
     groq_api_base: str = "https://api.groq.com/openai/v1"
     groq_timeout_seconds: float = 20.0
 
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        extra="ignore",
+        populate_by_name=True,
+    )
 
     @model_validator(mode="after")
     def _compose_postgres_url(self) -> "Settings":
